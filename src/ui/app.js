@@ -12,6 +12,7 @@ import * as robot from './robot.js';
 import * as checkup from './checkup.js';
 import { bootProjects, showProjectsHome, saveProj } from './projects.js';
 import { showTutorial } from './tutorial.js';
+import { endOpening } from './opening.js';
 
 const PANELS = { project: projectPanel, record: recordPanel, edit: editPanel, test: testPanel, settings: settingsPanel };
 const MODULES = [robot, ...Object.values(PANELS), checkup]; // robot first so panels see fresh pose
@@ -178,3 +179,4 @@ requestAnimationFrame(frame);
 let tutDone = false;
 try { tutDone = !!localStorage.getItem('bt.tutorialDone'); } catch { /* ignore */ }
 if (tutDone) bootProjects(); else showTutorial();
+endOpening();
