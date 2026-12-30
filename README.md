@@ -14,7 +14,7 @@ Download **`Balta Trace Setup x.y.z.exe`** from Releases and run it. Windows may
 
 ## First start
 
-The app opens with a short **tutorial**, then the **Projects** screen.
+The app opens with the team's opening (a click or any key skips it) and a short **tutorial**, then the **Projects** screen.
 
 - **Projects:** make one project per robot (top bar → project name to switch). Each one keeps its own robot code folder,
   drive sticks, buttons and events in `Documents\Balta Trace\Projects\<name>\project.json`.

@@ -36,6 +36,7 @@ function createWindow() {
     win.webContents.on('console-message', (_e, _lvl, msg) => console.log('[renderer]', msg));
     win.webContents.once('did-finish-load', async () => {
       await new Promise((r) => setTimeout(r, 800));
+      await win.webContents.executeJavaScript("document.getElementById('splash')?.click()"); // the opening would cover the picture
       if (process.env.BT_EVAL) {
         try { console.log('[eval]', await win.webContents.executeJavaScript(process.env.BT_EVAL)); } catch (err) { console.log('[eval error]', err.message); }
         await new Promise((r) => setTimeout(r, 600));

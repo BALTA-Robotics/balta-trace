@@ -5,8 +5,32 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ws: wss:">
   <title>Balta Trace</title>
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="opening.css">
 </head>
 <body>
+  <!-- the opening: the axe chops, the letters shoot out and spring into place, the line runs until the app is ready (opening.css, opening.js) -->
+  <div id="splash" aria-hidden="true">
+    <div class="splash-door splash-gold"></div>
+    <div class="splash-door splash-page">
+    <div class="splash-word">
+      <svg viewBox="104 0 451 113"><path fill-rule="evenodd" d="M128.8 7H180C194 8 201 16 201 26S194 44 180 48C191 51 197 58 197 69C197 83 184 93.6 162 93.6H110.3L114 76.6H119.8L130.8 24H125.2ZM150.6 58.2L146.2 76.2H158C165 76 169 71 169 66.5C169 61 165 58.2 160 58.2ZM157.6 24L154 40.9H164C170 40.5 173.5 36 173.5 31C173.5 26.5 170 24 165 24Z"/></svg>
+      <svg viewBox="104 0 451 113"><path fill-rule="evenodd" d="M277.7 7H245L197.2 93.6H225L233.7 77.6H255L253.8 57.6H243L257.2 26.8L261.2 93.6H287.8Z"/></svg>
+      <svg viewBox="104 0 451 113"><path fill-rule="evenodd" d="M317.3 7L298.8 93.6H367.5L372.7 70.2L352.2 76.2L332.2 58L342.8 7Z"/></svg>
+      <svg viewBox="104 0 451 113"><path fill-rule="evenodd" d="M441.7 7H348L343.2 30L363.2 23.8L383.3 41.7L373 93.6H398.8L412.7 28.7L437.5 27Z"/></svg>
+      <svg viewBox="104 0 451 113"><path fill-rule="evenodd" d="M504.3 7H471.3L423.7 93.6H452.2L483.3 26.8L487.7 93.6H514.2Z"/></svg>
+      <svg viewBox="104 0 451 113"><path fill-rule="evenodd" d="M509.7 7L519 93.6H535.7L526.7 7Z"/></svg>
+      <svg viewBox="104 0 451 113"><path fill-rule="evenodd" d="M531.8 7L541 93.6H549L539.5 7Z"/></svg>
+    </div>
+    <div class="splash-wait"></div>
+    <div class="splash-product">Trace</div>
+    <div class="splash-axe">
+      <svg viewBox="0 0 630 576" class="splash-left"><path d="M138 1L283 122L257 421L138 520A314 314 0 0 1 138 1Z"/><path class="splash-line" d="M282 142H246L178 261L246 380H261"/></svg>
+      <svg viewBox="0 0 630 576" class="splash-right"><path d="M492 1L347 122L373 421L492 520A314 314 0 0 0 492 1Z"/><path class="splash-line" d="M348 142H384L452 261L384 380H369"/></svg>
+      <svg viewBox="0 0 630 576" class="splash-bee"><path fill-rule="evenodd" d="M312 558C306 557 301 552 300 546L299 543L299 540C300 532 303 527 310 518C313 513 313 514 311 510C293 490 271 483 268 497C267 505 275 515 292 523C298 526 298 526 297 528C296 530 296 530 291 527C272 518 263 508 264 498L264 495L265 493C266 490 269 488 271 487L273 486L277 486C287 486 297 491 310 504C313 507 316 509 316 509C317 509 318 508 319 507C330 494 345 486 355 485L359 485L361 487C364 488 366 490 367 493L368 495L368 498L369 501L368 503C365 512 356 521 341 528C335 531 334 531 334 528L333 526L338 524C347 520 353 516 358 511L361 508L362 505L364 502L364 500C364 495 362 492 359 490L357 490L354 490C347 491 338 495 328 504C324 508 320 513 320 513C320 514 321 516 323 519C330 528 333 534 333 542L333 545L332 547C330 556 321 560 312 558ZM322 553C325 551 327 549 328 546L329 544L328 541C328 535 326 529 320 522C317 517 316 517 316 517C315 518 308 527 307 530C300 544 304 555 317 554L320 554L322 553ZM324 493C324 493 323 492 322 491L320 489L319 489L317 488L315 488C312 489 311 490 309 492L308 494L307 494C306 494 305 493 305 492C305 491 307 488 308 487C310 485 310 485 308 483C307 481 304 479 302 477L301 476L301 475C301 474 301 473 301 473C302 472 309 477 312 481C314 484 315 484 318 484C318 484 319 482 320 481C322 478 324 476 327 474C330 472 331 472 331 475L332 476L331 477C331 477 330 477 330 478C327 479 323 484 323 485C323 485 324 486 325 487C326 488 328 491 328 492C328 493 327 493 326 494L325 494L324 493Z"/></svg>
+      <svg viewBox="0 0 630 576" class="splash-handle"><path d="M292 93Q315 90 338 93L380 569Q315 580 250 569Z"/></svg>
+    </div>
+    </div>
+  </div>
   <div class="app">
     <header class="topbar">
       <div class="brand"><img class="wordmark" src="assets/wordmark.svg" alt="Balta Trace"><small>FRC 10213</small></div>
