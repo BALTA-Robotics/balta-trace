@@ -44,7 +44,7 @@ const wrapDeg = (d) => { let v = ((d + 180) % 360 + 360) % 360 - 180; if (v === 
 // Move a point out of every wall (and off the field edge) by the robot's half size plus a little room.
 // Walls closer together than the robot is wide count as one block (the robot can't pass between them).
 function mergeTight(obstacles, R) {
-  const out = obstacles.filter((o) => o.kind !== 'trench-wall').map((o) => ({ ...o }));
+  const out = obstacles.filter((o) => o.kind !== 'trench-wall' && o.kind !== 'center-line').map((o) => ({ ...o }));
   for (let changed = true; changed;) {
     changed = false;
     for (let i = 0; i < out.length && !changed; i++) for (let j = i + 1; j < out.length && !changed; j++) {
@@ -58,6 +58,9 @@ function mergeTight(obstacles, R) {
 
 function pushOut(p, { field, obstacles: obs0, r }, room = 0.04, funnel = 0.6) {
   const R = r + room, q = { ...p }, obstacles = mergeTight(obs0, R);
+  // center line: back off by the turned robot's reach, so it keeps its heading (there is room to)
+  const h = ((p.rotDeg || 0) * Math.PI) / 180, E = r * (Math.abs(Math.cos(h)) + Math.abs(Math.sin(h))) + room;
+  for (const o of obs0) if (o.kind === 'center-line') q.x = o.x0 > 0 ? Math.min(q.x, o.x0 - E) : Math.max(q.x, o.x1 + E);
   for (let k = 0; k < 4; k++) {
     q.x = Math.min(Math.max(q.x, R), field.w - R); q.y = Math.min(Math.max(q.y, R), field.h - R);
     let moved = false;
@@ -143,9 +146,21 @@ export function recordingToPath(rec, { eps = 0.15, constraints = {}, clear = nul
     });
   };
   let waypoints = build();
+  // segments whose curve bulges over the center line with the robot turned the way it was recorded
+  const lines = ((clear && clear.obstacles) || []).filter((o) => o.kind === 'center-line');
+  const lineHits = (wps) => {
+    const out = [];
+    for (const o of lines) for (let j = 0; j < kept.length - 1; j++) {
+      let e = 0;
+      for (let i = kept[j]; i <= kept[j + 1]; i++) { const h = (pts[i].rotDeg * Math.PI) / 180; e = Math.max(e, clear.r * (Math.abs(Math.cos(h)) + Math.abs(Math.sin(h)))); }
+      e += 0.02;
+      for (let k = 0; k <= 40; k++) { const p = pointOnPath({ waypoints: wps }, j + k / 40); if (p.x > o.x0 - e && p.x < o.x1 + e) { out.push({ startPos: j, endPos: j }); break; } }
+    }
+    return out;
+  };
   if (clear && clear.hits) {
     for (let iter = 0; iter < 60; iter++) {
-      const hits = clear.hits({ waypoints });
+      const hits = [...clear.hits({ waypoints }), ...lineHits(waypoints)];
       if (!hits.length) break;
       const add = new Set(); let newTight = false;
       for (const h of hits) {

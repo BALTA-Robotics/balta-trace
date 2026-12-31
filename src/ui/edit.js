@@ -1,8 +1,8 @@
 // Edit tab: PathPlanner-style editor for the recorded path, plus Save to the robot project.
-import { store, status, renderSide, currentField } from './app.js';
+import { store, status, renderSide, currentField, pathView } from './app.js';
 import { saveProj } from './projects.js';
-import { pathHits } from '../core/obstacles.js';
-import { obstacles, robotHalf, clearance } from './robot.js';
+import { LINE_HALF_WIDTH } from '../core/half.js';
+import { robotHalf, clearance, half } from './robot.js';
 import { fieldZones, zoneWarnings, slowZoneFor, TRENCH_CLEARANCE_CM, BUMP_HEIGHT_CM, BUMP_SLOW_MPS } from '../core/zones.js';
 import { drawPath, drawTrail, drawMarkers, drawRobot } from './field.js';
 import { fieldToCanvas, canvasToField } from '../core/geometry.js';
@@ -38,6 +38,7 @@ export function draw(ctx, v) {
   drawTrail(ctx, v, store.liveTrail, 'rgba(203,142,0,.35)', 2);
   const p = store.path;
   if (!p) return;
+  v = pathView(v);
   // rotation previews: start, targets, end
   const ghost = (pos, rot) => { const pt = pointOnPath(p, pos); drawRobot(ctx, v, { ...pt, rotDeg: rot }, 'rgba(255,255,255,.5)'); };
   ghost(0, p.idealStartingState.rotation);
@@ -54,7 +55,7 @@ export function draw(ctx, v) {
 }
 
 function hit(pt) {
-  const v = store.view, p = store.path;
+  const v = pathView(), p = store.path;
   const near = (f) => { if (!f) return false; const c = fieldToCanvas(f, v); return Math.hypot(c.px - pt.px, c.py - pt.py) <= 10; };
   for (let idx = 0; idx < p.eventMarkers.length; idx++) if (near(pointOnPath(p, p.eventMarkers[idx].waypointRelativePos))) return { marker: idx };
   for (let i = 0; i < p.waypoints.length; i++) {
@@ -76,9 +77,11 @@ export function pointer(type, pt) {
     if (h && h.k) { snapshot(); drag = h; }
     renderSide();
   } else if (type === 'pointermove' && drag) {
-    const f = canvasToField(pt, store.view);
+    const f = canvasToField(pt, pathView());
     const w = store.path.waypoints[drag.i];
-    const x = r4(Math.min(Math.max(f.x, 0), store.view.fieldW)), y = r4(Math.min(Math.max(f.y, 0), store.view.fieldH));
+    // with a half chosen, a waypoint can't be dragged over the center line
+    const maxX = half() && drag.k === 'anchor' ? store.view.fieldW / 2 - LINE_HALF_WIDTH - robotHalf() : store.view.fieldW;
+    const x = r4(Math.min(Math.max(f.x, 0), maxX)), y = r4(Math.min(Math.max(f.y, 0), store.view.fieldH));
     if (drag.k === 'anchor') {
       const dx = x - w.anchor.x, dy = y - w.anchor.y;
       w.anchor = { x, y };
@@ -156,29 +159,31 @@ function removeMarker(idx) { snapshot(); store.path.eventMarkers.splice(idx, 1);
 const ZICON = { ok: '✅', warn: '⚠️', error: '⛔' };
 let zoneWarns = [];
 function zonesSection(p) {
-  if (!fieldZones(currentField()).length) return '';
+  const has = fieldZones(currentField()).length > 0;
   const h = store.proj && store.proj.robotHeightCm;
   zoneWarns = zoneWarnings(p, currentField(), { robotHeightCm: h });
   const HIT_TEXT = {
+    'center-line': () => 'Goes over the center line: not allowed in auto. The robot, with bumpers, stays behind it.',
     wall: () => 'Leaves the field: the robot would hit the guardrail or ALLIANCE WALL.',
     hub: (s) => `Drives into the ${s} HUB.`,
     'tower-upright': (s) => `Drives into an upright of the ${s} TOWER.`,
     'tower-roof': (s) => `Drives under the ${s} TOWER, but its supports start 72 cm up and the robot is taller.`,
     'trench-wall': (s) => `Runs into the side of the ${s} TRENCH. Robots only go straight through the TRENCH; they can't move sideways between it and the BUMP.`,
   };
-  const WALL_NAME = { wall: 'guardrail', hub: 'HUB', 'tower-upright': 'TOWER upright', 'tower-roof': 'TOWER', 'trench-wall': 'TRENCH side' };
+  const WALL_NAME = { 'center-line': 'center line', wall: 'guardrail', hub: 'HUB', 'tower-upright': 'TOWER upright', 'tower-roof': 'TOWER', 'trench-wall': 'TRENCH side' };
   const hits = [
-    ...pathHits(p, currentField(), obstacles(), robotHalf()).filter((x) => HIT_TEXT[x.kind])
-      .map((x) => ({ level: 'error', text: `${x.startPos.toFixed(2)}–${x.endPos.toFixed(2)}: ${HIT_TEXT[x.kind](x.side ? `${x.side}-side` : '')}` })),
-    ...clearance().turnHits(p).map((x) => ({ level: 'error', text: `${x.startPos.toFixed(2)}–${x.endPos.toFixed(2)}: Turned this way, the robot's corners hit the ${x.side ? `${x.side}-side ` : ''}${WALL_NAME[x.wall] || 'wall'}. Keep it straight there.` })),
+    ...clearance().hits(p).filter((x) => HIT_TEXT[x.kind])
+      .map((x) => ({ level: 'error', text: `${x.startPos.toFixed(2)}–${x.endPos.toFixed(2)}: ${HIT_TEXT[x.kind](x.side ? `${x.side}-side` : '')}`, line: x.kind === 'center-line' })),
+    ...clearance().turnHits(p).map((x) => ({ level: 'error', text: `${x.startPos.toFixed(2)}–${x.endPos.toFixed(2)}: Turned this way, the robot's corners hit the ${x.side ? `${x.side}-side ` : ''}${WALL_NAME[x.wall] || 'wall'}. Keep it straight there.`, line: x.wall === 'center-line' })),
   ];
   zoneWarns = [...hits, ...zoneWarns];
-  const fixBtn = hits.length ? '<div class="row" style="margin:4px 0 8px"><button class="btn primary" id="keepClear">Move the path off the walls</button></div><p class="sub">Re-fits the path a little away from every wall it touches; events and slow zones stay. Ctrl+Z undoes it.</p>' : '';
+  const fixBtn = hits.length ? `<div class="row" style="margin:4px 0 8px"><button class="btn primary" id="keepClear">${hits.every((x) => x.line) ? 'Move the path behind the center line' : 'Move the path off the walls'}</button></div><p class="sub">Re-fits the path a little away from every wall${half() ? ' and the center line' : ''} it touches; events and slow zones stay. Ctrl+Z undoes it.</p>` : '';
   const zones = p.constraintZones || [];
+  if (!has) return hits.length ? `<div class="section"><h3>Field limits</h3>${fixBtn}${hits.map((w) => `<div class="zw error"><span>${ZICON.error}</span><div>${esc(w.text)}</div></div>`).join('')}</div>` : '';
   return `<div class="section"><h3>Trench &amp; bump</h3>
     <div class="field"><label>Robot height (cm)</label><input type="number" step="1" min="0" id="rHeight" value="${h ? esc(h) : ''}" placeholder="tallest point"></div>
     ${fixBtn}${zoneWarns.map((w, i) => `<div class="zw ${w.level}"><span>${ZICON[w.level]}</span><div>${esc(w.text)}${w.fix === 'slow' ? `<div><button class="btn" data-zfix="${i}">Slow down here (${BUMP_SLOW_MPS} m/s)</button></div>` : ''}</div></div>`).join('')
-      || '<div class="sub">This path doesn\'t cross a TRENCH or BUMP or hit a wall.</div>'}
+      || '<div class="sub">This path doesn\'t cross a TRENCH or BUMP , hit a wall or go over the center line.</div>'}
     ${zones.length ? `<h3 style="margin-top:8px">Slow zones</h3>${zones.map((z, i) => `<div class="list-item"><span>${esc(z.name || 'Zone')} · ${esc(z.constraints && z.constraints.maxVelocity)} m/s</span><span><span class="tag">${esc(z.minWaypointRelativePos)}–${esc(z.maxWaypointRelativePos)}</span> <button class="btn" data-zdel="${i}" title="Remove">✕</button></span></div>`).join('')}` : ''}
     <p class="sub">TRENCH opening: ${TRENCH_CLEARANCE_CM} cm (22.25 in) tall, 1.28 m wide. BUMP: ${BUMP_HEIGHT_CM} cm tall, 15° ramps. Areas are drawn on the field; positions are approximate.</p>
   </div>`;
@@ -190,7 +195,7 @@ function wireZones(el, p) {
     try { store.path = refitPath(store.path, clearance()); } catch (e) { undo.pop(); return status(`Could not move the path: ${e.message}`, true); }
     sel = null; renderSide();
     const left = clearance().hits(store.path).length + clearance().turnHits(store.path).length;
-    status(left ? `Moved, but ${left} spot(s) still touch a wall: fix them by hand` : 'Path moved off the walls. Save it to keep it.', !!left);
+    status(left ? `Moved, but ${left} spot(s) still touch a wall or the center line: fix them by hand` : 'Path moved. Save it to keep it.', !!left);
   });
   const hIn = el.querySelector('#rHeight');
   if (hIn) hIn.addEventListener('change', () => { const v = parseFloat(hIn.value); if (store.proj) { store.proj.robotHeightCm = v > 0 ? v : null; saveProj(); } renderSide(); });
@@ -216,7 +221,7 @@ export function render(el) {
   const m = sel && sel.marker !== undefined ? p.eventMarkers[sel.marker] : null;
   el.innerHTML = `
     <h2>Edit Path</h2>
-    <p class="sub">Drag points on the field. <span class="btnkey">Del</span> removes the selection, <span class="btnkey">Ctrl+Z</span> undoes. Paths are shown from the blue side; on red PathPlanner flips them.</p>
+    <p class="sub">Drag points on the field. <span class="btnkey">Del</span> removes the selection, <span class="btnkey">Ctrl+Z</span> undoes. ${half() === 'red' ? 'Shown where the red robot drives it. The file, and the X, Y and ° numbers here, are from the blue side; PathPlanner flips them on red.' : 'Paths are saved from the blue side; on red PathPlanner flips them.'}</p>
     ${w ? `<div class="section"><h3>Waypoint ${sel.i + 1} of ${p.waypoints.length}</h3>
       <div class="field"><label>X (m)</label><input type="number" step="0.01" id="wx" value="${esc(w.anchor.x)}"></div>
       <div class="field"><label>Y (m)</label><input type="number" step="0.01" id="wy" value="${esc(w.anchor.y)}"></div>

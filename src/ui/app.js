@@ -42,6 +42,9 @@ export const store = {
   pathName: 'Recorded Path',
 };
 
+// The view for stored paths: they are kept from the blue side, so the red half shows them turned over.
+export function pathView(v = store.view) { return v && v.side === 'red' ? { ...v, flip: true } : v; }
+
 // The field being shown: the open project's choice, else the last one picked.
 export function currentField() { return getField((store.proj && store.proj.field) || store.settings.field); }
 export function setField(id) {
@@ -105,6 +108,10 @@ export function refreshStatus() {
   }
   const fs = $('fieldSel'), fid = currentField().id;
   if (fs.value !== fid && document.activeElement !== fs) fs.value = fid;
+  const side = robot.half() || 'full';
+  for (const b of $('sidePick').children) b.classList.toggle('on', b.dataset.side === side);
+  const note = robot.sideNote();
+  if ($('sideNote').textContent !== note) { $('sideNote').textContent = note; $('sideNote').hidden = !note; }
   $('stPad').textContent = (store.padConnected ? 'Controller: connected' : 'No controller') + (store.fakeRobot ? ' · driving practice robot' : '');
   const dot = $('connDot');
   dot.className = `dot ${store.conn}`;
@@ -117,11 +124,11 @@ function resize() {
   canvas.width = r.width * dpr; canvas.height = r.height * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const f = currentField();
-  store.view = { ...makeView(r.width, r.height, 28, f.w, f.h, !!store.settings.vertical), fieldId: f.id };
+  store.view = { ...makeView(r.width, r.height, 28, f.w, f.h, !!store.settings.vertical, robot.half()), fieldId: f.id };
 }
 
 function frame() {
-  if (store.view && (store.view.fieldId !== currentField().id || store.view.vertical !== !!store.settings.vertical)) resize();
+  if (store.view && (store.view.fieldId !== currentField().id || store.view.vertical !== !!store.settings.vertical || store.view.side !== robot.half())) resize();
   const v = store.view;
   if (v) {
     const d = robot.robotDims(); setRobotBox({ l: d.lengthCm / 100, w: d.widthCm / 100 });
@@ -134,7 +141,7 @@ function frame() {
     else {
       drawTrail(ctx, v, store.liveTrail);
       drawMarkers(ctx, v, store.liveMarkers);
-      if (store.path) drawPath(ctx, v, store.path, null);
+      if (store.path) drawPath(ctx, pathView(v), store.path, null);
     }
     if (store.tab === 'project' && store.proj) drawSpawn(ctx, v, robot.startPose());
     if (store.tab === 'record' && store.proj) { drawSpawn(ctx, v, robot.startPose(), null, 'Start'); if (store.conn === 'connected') drawRoute(ctx, v, robot.plannedRoute()); }
@@ -164,6 +171,14 @@ $('fieldSel').addEventListener('change', () => { setField($('fieldSel').value); 
 const turnBtn = () => { $('turnBtn').textContent = store.settings.vertical ? '⇄' : '⇅'; $('turnBtn').title = store.settings.vertical ? 'Show the field horizontal' : 'Show the field vertical (blue at the bottom)'; };
 turnBtn();
 $('turnBtn').addEventListener('click', () => { store.settings.vertical = !store.settings.vertical; saveSettings(); turnBtn(); $('turnBtn').blur(); });
+for (const b of $('sidePick').children) b.addEventListener('click', () => {
+  b.blur();
+  if (recordPanel.isRecording() || testPanel.isRunning()) { status('Stop the recording or the auto first, then change the side', true); return; }
+  robot.setSide(b.dataset.side);
+  if (store.proj) saveProj(); else saveSettings();
+  status(b.dataset.side === 'full' ? 'Whole field: the center line is not checked' : `${b.textContent} half: the robot and paths stay behind the center line`);
+  renderSide();
+});
 $('team').addEventListener('change', () => {
   const t = parseInt($('team').value, 10);
   if (t > 0) { store.settings.team = t; saveSettings(); for (const p of MODULES) if (p.onTeamChange) p.onTeamChange(); }

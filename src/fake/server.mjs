@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { encode, decodeMulti } from '@msgpack/msgpack';
 import { stepPose } from '../core/sticks.js';
 import { fieldObstacles, moveWithCollisions, buildGrid, findRoute } from '../core/obstacles.js';
+import { centerLine } from '../core/half.js';
 import { AUTO, autoPaths, autoStartPose, runSteps } from '../core/autotest.js';
 
 export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
@@ -32,7 +33,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
       if (!p.field || !num(p.field.w) || !num(p.field.h)) return;
       field = { w: p.field.w, h: p.field.h };
       world.r = num(p.robotHalf) && p.robotHalf > 0.1 && p.robotHalf < 1 ? p.robotHalf : 0.45;
-      world.obs = fieldObstacles({ id: String(p.field.id || ''), ...field }, { robotHeightCm: p.robotHeightCm });
+      world.obs = [...fieldObstacles({ id: String(p.field.id || ''), ...field }, { robotHeightCm: p.robotHeightCm }), ...centerLine(field, p.side)];
       world.grid = null;
       world.red = !!p.red; // autos run flipped, like PathPlannerLib on the red alliance
     }

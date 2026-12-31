@@ -37,6 +37,7 @@
       <button class="btn projbtn" id="projBtn" title="Projects">Projects</button>
       <div class="spacer"></div>
       <label class="fieldpick" title="Field"><span>Field</span><select id="fieldSel"></select><button class="btn turnbtn" id="turnBtn" title="Turn the field">⇅</button></label>
+      <div class="sidepick" id="sidePick" title="Which part of the field to show. On a half, the robot and paths stay behind the center line."><button data-side="blue">Blue</button><button data-side="red">Red</button><button data-side="full">Full</button></div>
       <button class="btn helpbtn" id="helpBtn" title="Tutorial">?</button>
       <div class="conn"><span>Team</span><input id="team" class="team" type="number" min="1" max="99999"><span id="connDot" class="dot"></span><span id="connText">Disconnected</span></div>
     </header>
@@ -51,6 +52,7 @@
 
     <main class="stage" id="stage">
       <canvas id="field"></canvas>
+      <div class="sidenote" id="sideNote" hidden></div>
       <div class="hud" id="hud"></div>
     </main>
 

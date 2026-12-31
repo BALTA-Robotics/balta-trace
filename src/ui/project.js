@@ -8,7 +8,7 @@ import { SPAWN_MODES } from '../core/spawn.js';
 import { CHANGEABLE_BUTTONS } from '../core/rewrite.js';
 import { showOverlay, hideOverlay } from './overlay.js';
 import { canvasToField } from '../core/geometry.js';
-import { currentSpawn, sendSpawn, robotDims } from './robot.js';
+import { startPose, sendSpawn, robotDims } from './robot.js';
 import { checkSize } from '../core/robotsize.js';
 import { TRENCH_CLEARANCE_CM } from '../core/zones.js';
 import { commandToEventName } from '../core/names.js';
@@ -235,7 +235,7 @@ function spawnChanged(msg) {
 export function renderSpawn(host) {
   const pr = store.proj;
   const sp = pr.spawn || { mode: 'sim' };
-  const at = currentSpawn();
+  const at = startPose(); // on the chosen half of the field
   const custom = sp.mode === 'custom';
   const numIn = (id, val, step) => `<input class="input" id="${id}" type="number" step="${step}" value="${val}">`;
   host.innerHTML = `
@@ -247,12 +247,12 @@ export function renderSpawn(host) {
     </div>`;
   host.querySelector('#spMode').addEventListener('change', (e) => {
     const mode = e.target.value;
-    pr.spawn = mode === 'custom' ? { mode, ...currentSpawn() } : { ...sp, mode };
+    pr.spawn = mode === 'custom' ? { mode, ...startPose() } : { ...sp, mode };
     spawnChanged();
   });
   for (const [id, k] of [['spX', 'x'], ['spY', 'y'], ['spR', 'rotDeg']]) {
     const inp = host.querySelector('#' + id);
-    if (inp) inp.addEventListener('change', () => { const n = parseFloat(inp.value); if (Number.isFinite(n)) { pr.spawn = { ...currentSpawn(), ...pr.spawn, mode: 'custom', [k]: n }; spawnChanged(); } else renderSide(); });
+    if (inp) inp.addEventListener('change', () => { const n = parseFloat(inp.value); if (Number.isFinite(n)) { pr.spawn = { ...startPose(), mode: 'custom', [k]: n }; spawnChanged(); } else renderSide(); });
   }
   host.querySelector('#spPlace').addEventListener('click', () => { placing = placing ? null : 'wait'; renderSide(); });
   host.querySelector('#spReset').addEventListener('click', () => { if (!sendSpawn()) status('Start the practice robot first', true); else status('Practice robot moved to the spawn point'); });

@@ -17,11 +17,27 @@ export function drawField(ctx, v, field = null, img = null) {
   ctx.fillRect(0, 0, v.width, v.height);
   const W = v.fieldW * v.scale, H = v.fieldH * v.scale, c = fieldToCanvas({ x: v.fieldW / 2, y: v.fieldH / 2 }, v);
   ctx.save();
+  clipHalf(ctx, v);
   ctx.translate(c.px, c.py);
   if (v.vertical) ctx.rotate(-Math.PI / 2);
   drawFieldLandscape(ctx, { ...v, vertical: false, ox: -W / 2, oy: -H / 2 }, field, img);
   ctx.restore();
+  if (v.side) { // the center line at the edge of the shown half
+    const a = fieldToCanvas({ x: v.fieldW / 2, y: 0 }, v), b = fieldToCanvas({ x: v.fieldW / 2, y: v.fieldH }, v);
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(a.px, a.py); ctx.lineTo(b.px, b.py); ctx.stroke();
+  }
   drawAxisLabels(ctx, v);
+}
+
+// Keep drawing on the shown half's side of the center line (caller saves and restores).
+function clipHalf(ctx, v) {
+  if (!v.side) return;
+  const c = fieldToCanvas({ x: v.fieldW / 2, y: v.fieldH / 2 }, v), blue = v.side === 'blue';
+  ctx.beginPath();
+  if (v.vertical) ctx.rect(0, blue ? c.py : 0, v.width, blue ? v.height - c.py : c.py);
+  else ctx.rect(blue ? 0 : c.px, 0, blue ? c.px : v.width - c.px, v.height);
+  ctx.clip();
 }
 
 function drawFieldLandscape(ctx, v, field, img) {
@@ -75,6 +91,7 @@ function drawFieldLandscape(ctx, v, field, img) {
 function drawAxisLabels(ctx, v) {
   ctx.fillStyle = C.muted; ctx.font = '11px Segoe UI';
   for (let x = 0; x <= Math.floor(v.fieldW); x += 2) {
+    if (v.side && (x < v.x0 || x > v.x1)) continue;
     if (v.vertical) { const p = fieldToCanvas({ x, y: v.fieldH }, v); ctx.fillText(`${x}m`, p.px - 26, p.py - 2); }
     else { const p = fieldToCanvas({ x, y: 0 }, v); ctx.fillText(`${x}m`, p.px + 2, p.py + 13); }
   }
@@ -102,9 +119,12 @@ export function drawMarkers(ctx, v, markers) {
   }
 }
 
+const otherHalf = (o, v) => !!v.side && (v.side === 'blue' ? o.x0 >= v.fieldW / 2 : o.x1 <= v.fieldW / 2);
+
 // 2026 TRENCH (purple) and BUMP (amber) areas; labelled when strong.
 export function drawZones(ctx, v, zones, strong = false) {
   for (const z of zones) {
+    if (otherHalf(z, v)) continue;
     const a = fieldToCanvas({ x: z.x0, y: z.y0 }, v), b = fieldToCanvas({ x: z.x1, y: z.y1 }, v);
     const x = Math.min(a.px, b.px), y = Math.min(a.py, b.py), w = Math.abs(a.px - b.px), h = Math.abs(a.py - b.py);
     const rgb = z.kind === 'bump' ? '245,180,0' : '170,120,255';
@@ -123,6 +143,7 @@ export function drawZones(ctx, v, zones, strong = false) {
 // Walls the robot can't drive through (HUB, TRENCH sides, TOWER): solid, hatched.
 export function drawObstacles(ctx, v, obstacles) {
   for (const o of obstacles) {
+    if (otherHalf(o, v)) continue;
     const a = fieldToCanvas({ x: o.x0, y: o.y0 }, v), b = fieldToCanvas({ x: o.x1, y: o.y1 }, v);
     const x = Math.min(a.px, b.px), y = Math.min(a.py, b.py), w = Math.abs(a.px - b.px), h = Math.abs(a.py - b.py);
     ctx.save();

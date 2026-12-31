@@ -1,7 +1,8 @@
 // Record tab: drive the robot; controller buttons and keyboard keys drop event markers / zones; then make a path.
 import { store, status, setHud, renderSide, showTab, currentField } from './app.js';
 import { drawTrail, drawMarkers } from './field.js';
-import { readGamepads, alliance, bridgeRequest, obstacles, robotHalf, clearance } from './robot.js';
+import { readGamepads, alliance, bridgeRequest, obstacles, robotHalf, clearance, half } from './robot.js';
+import { overLine } from '../core/half.js';
 import { buildGrid, toNavgrid } from '../core/obstacles.js';
 import { renderSpawn, pointer as spawnPointer, key as spawnKey } from './project.js';
 import { saveProj } from './projects.js';
@@ -14,6 +15,7 @@ import { setPath } from './edit.js';
 import { autoLimit, limitInput, wireLimit } from './autolimit.js';
 import { recorderBindings, padInputs, isZoneMode, loadCustom } from './events.js';
 
+let recRed = false; // recorded as the red alliance (also when the side is changed before Make path)
 let rec = null, timer = null, startedAt = 0, last = null, padPrev = new Map(), legend = [];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -40,7 +42,7 @@ function startRec() {
   startedAt = performance.now();
   rec.start(startedAt);
   padPrev = new Map(); pollPads(startedAt); // buttons already held at start don't count
-  store.liveTrail = []; store.liveMarkers = []; last = null;
+  store.liveTrail = []; store.liveMarkers = []; last = null; recRed = alliance() === 'red';
   timer = setInterval(() => {
     const now = performance.now();
     const pose = store.poseStatus === 'ok' ? store.pose : null;
@@ -108,7 +110,7 @@ export function render(el) {
       <p class="sub" style="margin-top:6px">Change inputs and modes in the Project tab. <b>+</b> drops a one-off marker.</p>
     </div>
     <div class="section"><h3>Start position</h3>
-      <div class="row"><label>Alliance</label><select class="input" id="alSel">${ALLIANCES.map(([v, l]) => `<option value="${v}" ${v === ((store.proj && store.proj.alliance) || 'auto') ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <div class="row"><label>Alliance</label><select class="input" id="alSel" ${rec ? 'disabled' : ''}>${ALLIANCES.map(([v, l]) => `<option value="${v}" ${v === ((store.proj && store.proj.alliance) || 'auto') ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <span class="tag ally ${alliance()}">${alliance() === 'red' ? 'RED' : 'BLUE'}</span></div>
       ${alliance() === 'red' ? '<p class="sub">Recording on <b>red</b>: the path is saved from the blue side, and PathPlanner flips it back when the robot is red.</p>' : ''}
       <div id="spawnHost"></div>
@@ -156,12 +158,13 @@ function toggle() {
 
 function makePath() {
   const s = store.settings;
-  const red = alliance() === 'red';
+  const red = recRed;
   try {
     const path = recordingToPath(red ? flipRecording(last, currentField()) : last, { eps: s.eps, constraints: { maxVelocity: s.maxVelocity, maxAcceleration: s.maxAcceleration, maxAngularVelocity: s.maxAngularVelocity, maxAngularAcceleration: s.maxAngularAcceleration }, clear: clearance() });
     setPath(path);
     showTab('edit');
     if (red) status('Recorded on red: saved from the blue side (PathPlanner flips it back on red)');
+    if (half() && last.samples.some((q) => overLine(q, currentField(), red ? 'red' : 'blue', robotHalf()))) status('The recording went over the center line: the path was moved back behind it', true);
   } catch (err) {
     status(err.message === 'Recording too short' ? 'Recording too short — drive at least 10 cm and try again' : `Could not make path: ${err.message}`, true);
   }

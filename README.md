@@ -137,6 +137,17 @@ Notes:
 
 The **⇅** button next to the field picker shows the field vertical (blue alliance at the bottom, red at the top). **⇄** turns it back. Everything works the same way in both views.
 
+## Blue half, red half, full field
+
+**Blue / Red / Full** in the top bar picks the part of the field you see. A half also picks that alliance and keeps everything behind the white **center line**:
+
+- The **practice robot** stops at the line, and so does a turned robot's corner.
+- **Make path** moves a recording that went over the line back behind it.
+- **Edit** and **Test** flag a saved path that goes over the line, with a button that fixes it. In the red half, Edit shows the path where the red robot drives it; the file stays blue-side, as PathPlanner expects.
+- A **real robot** isn't stopped by the app while you drive it: you get a message when it is over the line.
+
+This is stricter than the rule: 2026 manual G403 (TU22) says a robot may not *completely* cross the center line in auto. Choose **Full** to see the whole field without the check. The robot's `navgrid.json` never contains the center line, so teleop isn't limited.
+
 ## Paths from recordings stay off walls
 
 **Make path** keeps the path at least 4 cm off every wall (with your robot size): recorded points that touched a wall are moved out, corners get an extra point, and where the robot has no room to turn (for example inside the TRENCH) it stays straight and turns before or after. Headings are saved between −180° and 180°.

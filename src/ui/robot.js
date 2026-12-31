@@ -1,6 +1,7 @@
 // Robot link: keeps an NT4 connection to 10.TE.AM.2, auto-reconnects, and feeds the pose + gamepads into the store.
 import { decodeMulti, encode } from '../../node_modules/@msgpack/msgpack/dist.esm/index.mjs';
 import { fieldObstacles, buildGrid, findRoute, pathHits, turnHits } from '../core/obstacles.js';
+import { centerLine, keepOnHalf, overLine } from '../core/half.js';
 import { robotSize } from '../core/robotsize.js';
 import { BRIDGE, ALLIANCE_TOPIC, effectiveAlliance, flipPose, requestText } from '../core/bridge.js';
 import { AUTO, parseAutoStatus, parseEvent } from '../core/autotest.js';
@@ -83,12 +84,32 @@ let spawnedClient = null;
 export function currentSpawn() { return resolveSpawn(store.proj && store.proj.spawn, store.path); }
 
 // Alliance the robot plays on: the project's choice, or the robot's /FMSInfo/IsRedAlliance on "auto".
-export function alliance() { return effectiveAlliance((store.proj && store.proj.alliance) || 'auto', store.robotIsRed); }
+export function alliance() { return effectiveAlliance((store.proj || store.settings).alliance || 'auto', store.robotIsRed); }
+
+// The half of the field shown and used: 'blue' | 'red' (always the alliance's), or null for the whole field.
+export function half() { return (store.proj || store.settings).fullField ? null : alliance(); }
+// pick: 'blue' | 'red' | 'full'. Picking a half also picks that alliance; the whole field keeps the alliance.
+export function setSide(pick) {
+  const o = store.proj || store.settings;
+  o.fullField = pick === 'full';
+  if (pick !== 'full') o.alliance = pick;
+}
+// Something to tell the driver about the chosen half, or ''.
+export function sideNote() {
+  const side = half();
+  if (!side || store.conn !== 'connected') return '';
+  if (!store.fakeRobot && store.robotIsRed !== undefined && (store.robotIsRed ? 'red' : 'blue') !== side) return `The robot says it is on ${store.robotIsRed ? 'RED' : 'BLUE'}, but ${side.toUpperCase()} is selected`;
+  if (store.poseStatus === 'ok' && store.pose && overLine(store.pose, currentField(), side, robotHalf())) return 'The robot is over the center line: not allowed in auto';
+  return '';
+}
 
 // Where the robot should start. Paths are stored from the blue side, so on red the start of the
 // open path is flipped the way PathPlannerLib flips it. Simulation start and custom points are
 // real field positions and are used as they are.
 export function startPose() {
+  return keepOnHalf(rawStart(), currentField(), half(), robotHalf());
+}
+function rawStart() {
   const p = currentSpawn();
   const fromPath = store.proj && store.proj.spawn && store.proj.spawn.mode === 'path' && store.path;
   return fromPath && alliance() === 'red' ? flipPose(p, currentField()) : p;
@@ -110,8 +131,9 @@ export function bridgeRequest(action, pose = null) {
 let gridCache = { key: '', grid: null }, routeCache = { key: '', route: null, at: 0 };
 export function plannedRoute() {
   if (!store.pose || !store.proj) return null;
-  const obs = obstacles(), f = currentField(), r = robotHalf(), s = startPose();
-  const gk = `${f.id}|${store.proj.robotHeightCm || ''}|${r}`;
+  const f = currentField(), r = robotHalf(), s = startPose(), side = store.fakeRobot ? half() : null; // a real robot plans from its navgrid.json
+  const obs = [...obstacles(), ...centerLine(f, side)];
+  const gk = `${side}|${f.id}|${store.proj.robotHeightCm || ''}|${r}`;
   if (gridCache.key !== gk) gridCache = { key: gk, grid: buildGrid(f, obs, { r }) };
   const p = store.pose, k = `${gk}|${p.x.toFixed(1)},${p.y.toFixed(1)}|${s.x},${s.y}`;
   const now = performance.now();
@@ -123,16 +145,18 @@ export function plannedRoute() {
 // Typed in Project → Robot, else PathPlanner's settings.json, else 90 x 90 cm.
 export function robotDims() { return robotSize(store.proj, store.robot && store.robot.ppSettings); }
 export function robotHalf() { return robotDims().half; }
-// Walls and robot size for keeping paths off walls (pathfit's clear option).
+// Walls and robot size for keeping paths off walls (pathfit's clear option). Paths are stored from the
+// blue side, so when a half is chosen the center line is always blue's here.
 export function clearance() {
-  const f = currentField(), obs = obstacles(), r = robotHalf();
+  const f = currentField(), obs = [...obstacles(), ...centerLine(f, half() && 'blue')], r = robotHalf();
   return { field: f, obstacles: obs, r, hits: (p) => pathHits(p, f, obs, r), turnHits: (p) => turnHits(p, f, obs, r) };
 }
 // Walls, HUB, TRENCH sides and TOWER on the shown field (2026 only), for this robot's height.
+// Without the center line: these also go into the robot's navgrid.json, which teleop uses too.
 export function obstacles() { return fieldObstacles(currentField(), { robotHeightCm: store.proj && store.proj.robotHeightCm }); }
 function world() {
   const f = currentField();
-  return { field: { id: f.id, w: f.w, h: f.h }, robotHeightCm: (store.proj && store.proj.robotHeightCm) || null, robotHalf: robotHalf(), red: alliance() === 'red' };
+  return { field: { id: f.id, w: f.w, h: f.h }, robotHeightCm: (store.proj && store.proj.robotHeightCm) || null, robotHalf: robotHalf(), red: alliance() === 'red', side: half() };
 }
 let sentWorld = '';
 
@@ -151,6 +175,7 @@ function driveFake(pads) {
   store.fakeRobot = !!(client && client.fakeRobot);
   if (!store.fakeRobot || !store.proj) return;
   if (spawnedClient !== client) sendSpawn(); // a freshly connected practice robot starts at the spawn point
+  else if (store.pose && half() !== JSON.parse(sentWorld).side && half() && overLine(store.pose, currentField(), half(), robotHalf())) sendSpawn(); // now on the other half: start over there
   else { const w = JSON.stringify(world()); if (w !== sentWorld) { client.sendText('bt-world', JSON.parse(w)); sentWorld = w; } } // field or robot height changed
   const now = performance.now();
   if (now - lastDrive < 30) return;

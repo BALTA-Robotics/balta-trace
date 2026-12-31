@@ -2,6 +2,7 @@
 import { store, status, renderSide, currentField, showTab } from './app.js';
 import { setPath } from './edit.js';
 import { autoLimit, limitInput, wireLimit } from './autolimit.js';
+import { flipPose } from '../core/bridge.js';
 import { saveProj } from './projects.js';
 import { drawTrail, drawRoute, drawMarkers, drawSpawn } from './field.js';
 import { onAuto, sendAuto, robotLink, bridgeRequest, alliance, latestPose, clearance } from './robot.js';
@@ -20,7 +21,11 @@ let host = null;
 
 const red = () => alliance() === 'red';
 // Paths of the loaded auto that drive into a wall: [{ name, spots }]
-const wallHits = () => { if (!loaded || !loaded.paths) return []; const c = clearance(); return Object.entries(loaded.paths).map(([name, p]) => ({ name, spots: p && Array.isArray(p.waypoints) && p.waypoints.length > 1 ? c.hits(p).length + c.turnHits(p).length : 0 })).filter((h) => h.spots); };
+const wallHits = () => { if (!loaded || !loaded.paths) return []; const c = clearance(); return Object.entries(loaded.paths).map(([name, p]) => ({ name, all: p && Array.isArray(p.waypoints) && p.waypoints.length > 1 ? [...c.hits(p), ...c.turnHits(p)] : [] })).map(({ name, all }) => { const line = all.filter((x) => x.kind === 'center-line' || x.wall === 'center-line').length; return { name, spots: all.length - line, line }; }).filter((h) => h.spots || h.line); };
+const hitText = (h) => [h.spots ? `drives into a wall in ${h.spots} spot${h.spots > 1 ? 's' : ''} (the robot would stop there)` : '', h.line ? `goes over the center line in ${h.line} spot${h.line > 1 ? 's' : ''} (not allowed in auto)` : ''].filter(Boolean).join(' and ');
+export const isRunning = () => !!run && (run.phase === 'sending' || run.phase === 'running');
+// Runs are kept as driven: one from the other alliance is turned over so it lies on the plan.
+const onSide = (h, pts) => (h && h.alliance && h.alliance !== alliance() ? pts.map((p) => flipPose(p, currentField())) : pts);
 const ppDir = (...p) => window.balta.joinPath(store.project.dir, 'src', 'main', 'deploy', 'pathplanner', ...p);
 const history = (name) => ((store.proj && store.proj.autoTests) || {})[name] || [];
 
@@ -81,7 +86,7 @@ async function sendAndRun() {
   if (open && JSON.stringify(store.path) !== JSON.stringify(loaded.paths[store.pathName])
     && !(await window.balta.confirm(`"${store.pathName}" has changes in the Edit tab that are not saved.\n\nThe robot runs the saved file. Run it anyway?`))) return;
   const bad = wallHits();
-  if (bad.length && !(await window.balta.confirm(`${bad.map((h) => h.name).join(', ')} drive${bad.length > 1 ? '' : 's'} into a wall, so the robot will stop there.\n\nRun it anyway?`))) return;
+  if (bad.length && !(await window.balta.confirm(`${bad.map((h) => `${h.name} ${hitText(h)}.`).join('\n')}\n\nRun it anyway?`))) return;
   let up;
   try { up = buildUpload(sel, loaded.autoText, loaded.texts); } catch (e) { return status(e.message, true); }
   run = { phase: 'sending', name: sel, id: up.id, samples: [], events: [], t0: 0, timer: startHeartbeat(), result: null };
@@ -235,7 +240,7 @@ export function render(el) {
       ${!loaded ? '<div class="sub">Loading…</div>' : loaded.error ? `<div class="msg">${esc(loaded.error)}</div>` : `
         <div class="sub">Paths: ${esc(autoPaths(loaded.auto).join(' → '))}</div>
         <div class="sub">Events: ${exp.length ? esc(exp.join(', ')) : 'none'}</div>
-        ${wallHits().map((h) => `<div class="zw error"><span>⛔</span><div>${esc(h.name)} drives into a wall in ${h.spots} spot${h.spots > 1 ? 's' : ''}: the robot would stop there. <div><button class="btn" data-openpath="${esc(h.name)}">Open in Edit to fix</button></div></div></div>`).join('')}
+        ${wallHits().map((h) => `<div class="zw error"><span>⛔</span><div>${esc(h.name)} ${hitText(h)}. <div><button class="btn" data-openpath="${esc(h.name)}">Open in Edit to fix</button></div></div></div>`).join('')}
         ${(() => { const est = estimateAutoSeconds(loaded.auto, loaded.paths), L = autoLimit(); return `<div class="sub">Estimated time: <b class="${est > L ? 'bad' : est > L - 2 ? 'warn' : 'ok'}">about ${est.toFixed(1)} s</b> of ${L} s${est > L ? ' — too long, the robot is stopped when time is up' : ''}</div>`; })()}
         <div class="sub">Alliance: <span class="tag ally ${alliance()}">${alliance() === 'red' ? 'RED' : 'BLUE'}</span></div>`}
       <div class="row" style="margin-top:8px">
@@ -254,7 +259,7 @@ export function render(el) {
   el.querySelectorAll('[data-h]').forEach((n) => n.addEventListener('click', () => { const h = hist[+n.dataset.h]; shown = shown === h ? null : h; renderSide(); }));
   const on = (id, f) => { const b = el.querySelector(id); if (b) b.addEventListener('click', f); };
   on('#tRun', sendAndRun); on('#tStart', backToStart); on('#tStop', stopRun);
-  el.querySelectorAll('[data-openpath]').forEach((b) => b.addEventListener('click', () => { const n = b.dataset.openpath; setPath(JSON.parse(JSON.stringify(loaded.paths[n])), n); showTab('edit'); status(`${n}: press "Move the path off the walls" under Trench & bump, then Save`); }));
+  el.querySelectorAll('[data-openpath]').forEach((b) => b.addEventListener('click', () => { const n = b.dataset.openpath; setPath(JSON.parse(JSON.stringify(loaded.paths[n])), n); showTab('edit'); status(`${n}: press the yellow "Move the path…" button, then Save`); }));
   wireLimit(el, 'tLimit');
 }
 
@@ -263,9 +268,10 @@ export function draw(ctx, v) {
   drawRoute(ctx, v, planned(), 'rgba(220,220,220,.75)');
   drawSpawn(ctx, v, startOf(), null, 'Start');
   const live = run && run.name === sel && (run.phase === 'running' || (!shown && run.phase === 'done' && run.samples.length));
-  const pts = shown ? shown.samples.map(([x, y]) => ({ x, y })) : live ? run.samples : (history(sel)[0] || { samples: [] }).samples.map(([x, y]) => ({ x, y }));
+  const old = shown || (live ? null : history(sel)[0]);
+  const pts = old ? onSide(old, old.samples.map(([x, y]) => ({ x, y }))) : live ? run.samples : [];
   drawTrail(ctx, v, pts, '#CB8E00', 4);
-  const evs = shown ? shown.events : live ? run.events : ((history(sel)[0] || {}).events || []);
+  const evs = old ? onSide(old, old.events || []) : live ? run.events : [];
   drawMarkers(ctx, v, evs.filter((e) => Number.isFinite(e.x)).map((e) => ({ x: e.x, y: e.y, name: e.name })));
 }
 
