@@ -3,7 +3,7 @@ import { decodeMulti, encode } from '../../node_modules/@msgpack/msgpack/dist.es
 import { fieldObstacles, buildGrid, findRoute, pathHits, turnHits } from '../core/obstacles.js';
 import { centerLine, keepOnHalf, overLine } from '../core/half.js';
 import { robotSize } from '../core/robotsize.js';
-import { BRIDGE, ALLIANCE_TOPIC, effectiveAlliance, flipPose, requestText } from '../core/bridge.js';
+import { BRIDGE, ALLIANCE_TOPIC, ALLIANCE_TOPIC_2027, effectiveAlliance, flipPose, requestText, swapOrigin } from '../core/bridge.js';
 import { AUTO, parseAutoStatus, parseEvent } from '../core/autotest.js';
 import { store, saveSettings, currentField } from './app.js';
 import { resolveSpawn, spawnMessage } from '../core/spawn.js';
@@ -20,7 +20,9 @@ export function onAuto(cb) { autoListeners.push(cb); }
 // Send to an auto test bench topic. Returns false when not connected.
 export function sendAuto(topic, value) { return !!client && client.status === 'connected' && client.setValue(topic, value); }
 // Newest robot pose straight from NetworkTables (also when the window isn't drawing), or null when stale.
-export function latestPose() { return watcher && watcher.status === 'ok' ? watcher.latest : null; }
+export function latestPose() { return watcher && watcher.status === 'ok' ? swapped(watcher.latest) : null; }
+// A pose between the robot's field coordinates and ours (WPILib 2027 robots measure from the center of the field).
+const swapped = (p) => (p && store.robotCentered ? swapOrigin(p, currentField()) : p);
 export function robotLink() { return !client || client.status !== 'connected' ? 'none' : client.fakeRobot ? 'practice' : store.bridgeSeen ? 'bridge' : 'nobridge'; }
 
 function start() {
@@ -34,6 +36,7 @@ function start() {
   c.publish(BRIDGE.request, 'string');
   c.subscribe(BRIDGE.status, (v) => { if (client === c) { store.bridgeStatus = String(v); store.bridgeSeen = true; } });
   c.subscribe(ALLIANCE_TOPIC, (v) => { if (client === c) store.robotIsRed = !!v; });
+  c.subscribe(ALLIANCE_TOPIC_2027, (v) => { if (client === c) { store.robotIsRed = !!v; store.robotCentered = true; } });
   // auto test bench (Test tab)
   c.publish(AUTO.upload, 'string'); c.publish(AUTO.request, 'string'); c.publish(AUTO.heartbeat, 'double');
   c.subscribe(AUTO.status, (v) => { if (client === c) { const s = parseAutoStatus(v); if (s) { store.autoStatus = s; for (const cb of autoListeners) cb('status', s); } } });
@@ -42,6 +45,7 @@ function start() {
     if (client !== c) return; // a replaced client must not touch state or reconnect
     store.conn = s;
     if (s !== 'connected') { store.bridgeSeen = false; store.bridgeStatus = ''; store.robotIsRed = undefined; store.autoStatus = null; }
+    else { store.robotCentered = false; if (watcher) watcher.latest = null; } // the next robot may be from another year
     for (const cb of autoListeners) cb('conn', s);
     if (s === 'disconnected' && !c.closed) { clearTimeout(retry); retry = setTimeout(() => { if (client === c && !c.closed) c.connect(); }, 1000); }
   });
@@ -73,7 +77,7 @@ export function onTeamChange() { start(); }
 export function tick() {
   if (watcher) {
     store.poseStatus = watcher.status;
-    if (watcher.latest) store.pose = watcher.latest;
+    if (watcher.latest) store.pose = swapped(watcher.latest);
   }
   const pads = readGamepads();
   driveFake(pads);
@@ -83,7 +87,7 @@ export function tick() {
 let spawnedClient = null;
 export function currentSpawn() { return resolveSpawn(store.proj && store.proj.spawn, store.path); }
 
-// Alliance the robot plays on: the project's choice, or the robot's /FMSInfo/IsRedAlliance on "auto".
+// Alliance the robot plays on: the project's choice, or the robot's IsRedAlliance on "auto".
 export function alliance() { return effectiveAlliance((store.proj || store.settings).alliance || 'auto', store.robotIsRed); }
 
 // The half of the field shown and used: 'blue' | 'red' (always the alliance's), or null for the whole field.
@@ -121,7 +125,7 @@ let reqSeq = Date.now();
 export function bridgeRequest(action, pose = null) {
   if (!client || client.status !== 'connected') return 'Not connected to a robot';
   if (!client.fakeRobot && !store.bridgeSeen) return 'The robot code has no BaltaTraceBridge yet (see README: Start position)';
-  const p = pose || startPose();
+  const p = swapped(pose || startPose());
   if (action !== 'cancel') client.setValue(BRIDGE.target, [p.x, p.y, p.rotDeg]);
   client.setValue(BRIDGE.request, requestText(++reqSeq, action));
   return null;

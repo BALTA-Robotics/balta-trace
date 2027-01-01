@@ -153,3 +153,14 @@ describe('codegen import paths', () => {
     expect(j).toContain('import frc.robot.subsystems.swerve.CommandSwerveDrivetrain;');
   });
 });
+
+describe('generateRobotContainer for WPILib 2027', () => {
+  const events = [{ event: 'Shoot', pad: 1, button: 'back+y', mode: 'press' }, { event: 'Climb', pad: 1, button: 'povUp', mode: 'hold' }];
+  it('uses org.wpilib, the new button names and no SmartDashboard', () => {
+    const j = generateRobotContainer({ controllerType: 'xbox', sticks: STANDARD_STICKS, events, year: 2027 });
+    expect(j).not.toMatch(/edu\.wpi|SmartDashboard|SendableChooser/);
+    expect(j).toContain('.view().and(');
+    expect(j).toContain('.dpadUp().whileTrue(');
+    expect(generateRobotContainer({ controllerType: 'ps4', sticks: STANDARD_STICKS, events, year: 2027 })).toContain('new CommandDualShock4Controller(0)');
+  });
+});

@@ -1,10 +1,15 @@
 // Generates a CTRE Tuner X style RobotContainer.java from a Balta Trace project:
 // swerve drive sticks, mechanism buttons, PathPlanner NamedCommands and an auto chooser.
+// year: 2026 (edu.wpi.first) or 2027 (org.wpilib). PathPlannerLib has no 2027 release yet, so the 2027 file assumes that
+// its own classes keep their names.
 const XBOX = { a: 'a', b: 'b', x: 'x', y: 'y', leftBumper: 'leftBumper', rightBumper: 'rightBumper', leftTrigger: 'leftTrigger',
   rightTrigger: 'rightTrigger', back: 'back', start: 'start', leftStick: 'leftStick', rightStick: 'rightStick',
   povUp: 'povUp', povDown: 'povDown', povLeft: 'povLeft', povRight: 'povRight' };
 const PS4 = { ...XBOX, a: 'cross', b: 'circle', x: 'square', y: 'triangle', leftBumper: 'L1', rightBumper: 'R1',
   leftTrigger: 'L2', rightTrigger: 'R2', back: 'share', start: 'options', leftStick: 'L3', rightStick: 'R3' };
+// WPILib 2027 names
+const DPAD = { povUp: 'dpadUp', povDown: 'dpadDown', povLeft: 'dpadLeft', povRight: 'dpadRight' };
+const BUTTON_NAMES = { 2026: { xbox: XBOX, ps4: PS4 }, 2027: { xbox: { ...XBOX, ...DPAD, back: 'view', start: 'menu' }, ps4: { ...PS4, ...DPAD } } };
 export const MODE_TRIGGER = { press: 'onTrue', release: 'onFalse', hold: 'whileTrue', toggle: 'toggleOnTrue', holdReleased: 'whileFalse' };
 
 const jstr = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -16,8 +21,8 @@ export function controllerVars(pads) {
   return out;
 }
 
-export function bindingLine(ev, vars, controllerType = 'xbox') {
-  const map = controllerType === 'ps4' ? PS4 : XBOX;
+export function bindingLine(ev, vars, controllerType = 'xbox', year = 2026) {
+  const map = BUTTON_NAMES[year][controllerType === 'ps4' ? 'ps4' : 'xbox'];
   const v = vars[ev.pad];
   const [first, ...rest] = ev.button.split('+');
   const trig = `${v}.${map[first] || first}()` + rest.map((b) => `.and(${v}.${map[b] || b}())`).join('');
@@ -26,25 +31,26 @@ export function bindingLine(ev, vars, controllerType = 'xbox') {
 
 export const namedCommandLines = (names) => [...new Set(names)].map((n) => `NamedCommands.registerCommand(${jstr(n)}, Commands.print(${jstr(n)})); // TODO: your command`);
 
-export function generateRobotContainer({ controllerType = 'xbox', sticks, events = [], pkg = 'frc.robot', tunerPkg = null, drivetrainPkg = null }) {
-  const cls = controllerType === 'ps4' ? 'CommandPS4Controller' : 'CommandXboxController';
+export function generateRobotContainer({ controllerType = 'xbox', sticks, events = [], pkg = 'frc.robot', tunerPkg = null, drivetrainPkg = null, year = 2026 }) {
+  const y27 = year >= 2027;
+  year = y27 ? 2027 : 2026;
+  const cls = controllerType !== 'ps4' ? 'CommandXboxController' : y27 ? 'CommandDualShock4Controller' : 'CommandPS4Controller';
+  const wpilib = y27
+    ? ['org.wpilib.command2.Command', 'org.wpilib.command2.Commands', `org.wpilib.command2.button.${cls}`, 'org.wpilib.tunable.Selectable', 'org.wpilib.tunable.Tunables']
+    : ['edu.wpi.first.wpilibj.smartdashboard.SendableChooser', 'edu.wpi.first.wpilibj.smartdashboard.SmartDashboard', 'edu.wpi.first.wpilibj2.command.Command', 'edu.wpi.first.wpilibj2.command.Commands', `edu.wpi.first.wpilibj2.command.button.${cls}`];
   const pads = [sticks.drive.pad, sticks.rotate.pad, ...events.map((e) => e.pad)];
   const vars = controllerVars(pads);
   const dv = vars[sticks.drive.pad], rv = vars[sticks.rotate.pad], S = sticks.drive.stick;
   const I = (n, lines) => lines.map((l) => ' '.repeat(n) + l).join('\n');
   return `package ${pkg};
 
-import static edu.wpi.first.units.Units.*;
+import static ${y27 ? 'org.wpilib' : 'edu.wpi.first'}.units.Units.*;
 
 import com.ctre.phoenix6.swerve.SwerveModule.DriveRequestType;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.auto.NamedCommands;
-import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.button.${cls};
+${wpilib.map((c) => `import ${c};`).join('\n')}
 import ${tunerPkg || `${pkg}.generated`}.TunerConstants;
 import ${drivetrainPkg || `${pkg}.subsystems`}.CommandSwerveDrivetrain;
 
@@ -63,14 +69,16 @@ ${I(4, Object.entries(vars).map(([p, v]) => `private final ${cls} ${v} = new ${c
 
     public final CommandSwerveDrivetrain drivetrain = TunerConstants.createDrivetrain();
 
-    private final SendableChooser<Command> autoChooser;
+    private final ${y27 ? 'Selectable<Command> autoChooser = new Selectable<>()' : 'SendableChooser<Command> autoChooser'};
 
     public RobotContainer() {
         // PathPlanner event markers run these (names must match the events in your paths)
 ${I(8, namedCommandLines(events.map((e) => e.event)))}
 
-        autoChooser = AutoBuilder.buildAutoChooser();
-        SmartDashboard.putData("Auto Chooser", autoChooser);
+${y27 ? `        autoChooser.addDefault("None", Commands.none());
+        for (String name : AutoBuilder.getAllAutoNames()) autoChooser.add(name, AutoBuilder.buildAuto(name));
+        Tunables.publish("Auto Chooser", autoChooser);` : `        autoChooser = AutoBuilder.buildAutoChooser();
+        SmartDashboard.putData("Auto Chooser", autoChooser);`}
 
         configureBindings();
     }
@@ -86,7 +94,7 @@ ${I(8, namedCommandLines(events.map((e) => e.event)))}
         );
 
         // Mechanism buttons
-${I(8, events.map((e) => bindingLine(e, vars, controllerType)))}
+${I(8, events.map((e) => bindingLine(e, vars, controllerType, year)))}
 
         drivetrain.registerTelemetry(logger::telemeterize);
     }

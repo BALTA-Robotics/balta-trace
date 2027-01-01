@@ -95,7 +95,7 @@ Button combinations (`back().and(y())`) are left alone; change those by hand. **
 
 Before recording, put the robot where the path should start. **Record → Start position**:
 
-- **Alliance**: *Auto* reads the robot's alliance (`/FMSInfo/IsRedAlliance`), or pick **Blue** / **Red**.
+- **Alliance**: *Auto* reads the robot's alliance (`/FMSInfo/IsRedAlliance`, or `/DriverStation/IsRedAlliance` with WPILib 2027), or pick **Blue** / **Red**.
   PathPlanner stores every path from the blue side and flips it on red (2026: rotated 180° around the field center).
   If you record on **red**, Balta Trace flips the recording to the blue side when you click **Make path**, so it ends up right on both alliances.
 - **Start point**: the same choices as the practice robot's spawn: simulation start (0, 0), start of the open path (flipped on red), or a point you place on the field.
@@ -104,7 +104,7 @@ Before recording, put the robot where the path should start. **Record → Start 
 
 The practice robot does both by itself. A real robot or the WPILib simulator needs **`BaltaTraceBridge`** in the robot code:
 
-1. Copy [`robot/BaltaTraceBridge.java`](robot/BaltaTraceBridge.java) into your robot code (for example `frc/robot/lib/`) and fix the `package` line.
+1. Copy [`robot/BaltaTraceBridge.java`](robot/BaltaTraceBridge.java) into your robot code (for example `frc/robot/lib/`) and fix the `package` line. With **WPILib 2027** copy [`robot/2027/BaltaTraceBridge.java`](robot/2027/BaltaTraceBridge.java) instead.
 2. Create it after the drivetrain and AutoBuilder are set up, and give it "the driver is using the sticks":
    ```java
    baltaTrace = new BaltaTraceBridge(drivetrain, () ->
@@ -114,14 +114,20 @@ The practice robot does both by itself. A real robot or the WPILib simulator nee
 
 It talks over NetworkTables: `/BaltaTrace/Target` (x, y, heading°), `/BaltaTrace/Request` and `/BaltaTrace/Status`.
 
+### WPILib 2027
+
+- WPILib 2027 measures the field from its **center**, with +X toward blue. Balta Trace and PathPlanner files still start at the blue corner. Trace sees from the robot which year it is and converts the pose both ways.
+- *Generate RobotContainer* writes WPILib 2027 code when the project's `build.gradle` uses the 2027 GradleRIO. *Change code* knows the new controller classes and button names.
+- **PathPlannerLib had no 2027 release on 1 January 2027.** The bridge needs it, so it doesn't build in a 2027 project until that is out, and it may need small changes then. Also check then whether PathPlanner still saves paths from the blue corner.
+
 ## Testing autos (Test tab)
 
 Test every auto in the project on the robot without rebuilding or deploying between tries.
 
-1. **Once:** copy `robot/BaltaTraceBridge.java` into your robot code (`frc/robot/lib/`), call `periodic()` from `robotPeriodic()` (see *Start position*), and deploy. The Test tab says when the robot's bridge is missing or old.
+1. **Once:** copy `robot/BaltaTraceBridge.java` (WPILib 2027: `robot/2027/BaltaTraceBridge.java`) into your robot code (`frc/robot/lib/`), call `periodic()` from `robotPeriodic()` (see *Start position*), and deploy. The Test tab says when the robot's bridge is missing or old.
 2. Enable the robot in **teleop**. Someone stays at the disable button.
 3. In **Test**, pick an auto. Click **⟲ Back to start** if the robot isn't on the auto's start: it has to be within **0.5 m and 15°**, because a PathPlanner auto resets the robot's position to its start.
-4. Click **▶ Send & Run**. The app sends the auto and its paths (as saved on disk) to the roboRIO's deploy folder and runs them. No deploy needed. Your next normal deploy replaces what was sent.
+4. Click **▶ Send & Run**. The app sends the auto and its paths (as saved on disk) to the robot's deploy folder and runs them. No deploy needed. Your next normal deploy replaces what was sent.
 5. Stop any time: **■ Stop**, **Esc**, any stick input, or disabling. The run also stops when the app goes quiet for 0.5 s.
 6. **Time limit:** the run stops when the auto period is over, like in a match: 20 s for 2026 REBUILT, 15 s for 2025 and 2024. Set your own under **Auto length** in the Record or Test tab (empty = the field's); **recording stops by itself** at the same limit. The Test tab also shows an **estimated time** for each auto and warns when it won't fit.
 7. **Walls:** if a path of the auto drives into a wall, or turns so the robot's corners hit one, the Test tab says so before running. **Open in Edit to fix** → **Move the path off the walls** re-fits it a little away from the walls and keeps the robot straight where it has no room to turn (events and slow zones stay; Ctrl+Z undoes).

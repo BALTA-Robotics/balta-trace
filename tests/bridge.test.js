@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { encode, decodeMulti } from '@msgpack/msgpack';
-import { flipPose, flipRecording, requestText, BRIDGE, effectiveAlliance } from '../src/core/bridge.js';
+import { swapOrigin, flipPose, flipRecording, requestText, BRIDGE, effectiveAlliance } from '../src/core/bridge.js';
 import { NT4Client } from '../src/core/nt4.js';
 import { startFakeRobot } from '../src/fake/server.mjs';
 
@@ -29,6 +29,15 @@ describe('red/blue flipping (PathPlanner 2026: rotational)', () => {
   it('builds request strings the robot bridge understands', () => {
     expect(requestText(7, 'goto')).toBe('7 goto');
     expect(BRIDGE).toEqual({ target: '/BaltaTrace/Target', request: '/BaltaTrace/Request', status: '/BaltaTrace/Status' });
+  });
+});
+
+describe('WPILib 2027 field coordinates (center of the field, +X toward blue)', () => {
+  it('converts both ways with the same function', () => {
+    const p = swapOrigin({ x: 6.27, y: 1.035, rotDeg: 180 }, F); // near the blue wall, facing red
+    expect(p.x).toBeCloseTo(2, 9); expect(p.y).toBeCloseTo(3, 9); expect(p.rotDeg).toBeCloseTo(0, 9);
+    const back = swapOrigin(p, F);
+    expect(back.x).toBeCloseTo(6.27, 9); expect(back.y).toBeCloseTo(1.035, 9); expect(Math.abs(back.rotDeg)).toBeCloseTo(180, 9);
   });
 });
 

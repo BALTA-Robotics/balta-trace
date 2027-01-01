@@ -24,7 +24,7 @@ export function checkProject(f) {
     if (f.hasBuildGradle) {
       if (!f.hasPhoenix6) add('phoenix', 'warn', 'Phoenix 6 vendordep not installed', 'WPILib VS Code → Ctrl+Shift+P → "Manage Vendor Libraries" → Install new libraries (online) → CTRE Phoenix 6.');
       else add('phoenix', 'ok', 'Phoenix 6 installed');
-      if (!f.hasPathplannerLib) add('pplib', 'warn', 'PathPlannerLib vendordep not installed', 'Manage Vendor Libraries → Install new libraries (online) → https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib.json');
+      if (!f.hasPathplannerLib) add('pplib', 'warn', 'PathPlannerLib vendordep not installed', (f.wpilibYear >= 2027 ? 'On 1 January 2027 PathPlannerLib had no release for WPILib 2027 yet; autos need one. When it is out: ' : '') + 'Manage Vendor Libraries → Install new libraries (online) → https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib.json');
       else add('pplib', 'ok', 'PathPlannerLib installed');
       if (!f.hasTuner || !f.hasDrivetrain) add('tuner', 'warn', 'Tuner X swerve files missing', 'Generate TunerConstants.java and CommandSwerveDrivetrain.java with Phoenix Tuner X → Mechanisms → Swerve Project Generator → Generate only TunerConstants (into this project).');
       else add('tuner', 'ok', 'Tuner X swerve files found');
