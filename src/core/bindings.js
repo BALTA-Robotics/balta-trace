@@ -3,7 +3,12 @@ export const BUTTONS = ['a', 'b', 'x', 'y', 'leftBumper', 'rightBumper', 'leftTr
   'povUp', 'povDown', 'povLeft', 'povRight', 'leftStick', 'rightStick'];
 // PS4/PS5 controller method names -> standard (Xbox-layout) names
 export const PS_ALIASES = { cross: 'a', circle: 'b', square: 'x', triangle: 'y', L1: 'leftBumper', R1: 'rightBumper',
-  L2: 'leftTrigger', R2: 'rightTrigger', share: 'back', create: 'back', options: 'start', L3: 'leftStick', R3: 'rightStick' };
+  L2: 'leftTrigger', R2: 'rightTrigger', share: 'back', create: 'back', options: 'start', L3: 'leftStick', R3: 'rightStick',
+  // WPILib 2027: the Xbox controller's own names, the d-pad as buttons, and CommandGamepad's positions
+  view: 'back', menu: 'start', dpadUp: 'povUp', dpadDown: 'povDown', dpadLeft: 'povLeft', dpadRight: 'povRight',
+  faceDown: 'a', faceRight: 'b', faceLeft: 'x', faceUp: 'y' };
+// Command controller classes, 2026 and 2027 names
+export const COMMAND_CONTROLLER = 'Command(?:Xbox|PS4|PS5|DualShock4|DualSense|Generic)Controller|CommandGamepad';
 const norm = (b) => PS_ALIASES[b] || b;
 export const TRIGGERS = ['onTrue', 'whileTrue', 'onFalse', 'whileFalse', 'toggleOnTrue'];
 const DRIVE_RE = /drivetrain|brake|seedFieldCentric|point|sysId|applyRequest/i;
@@ -64,7 +69,7 @@ export function parseBindings(javaSource) {
 export function parseControllerPorts(javaSource) {
   const out = {};
   if (!javaSource) return out;
-  const re = /(\w+)\s*=\s*new\s+Command(?:Xbox|PS4|PS5|Generic)Controller\s*\(\s*(\d+)\s*\)/g;
+  const re = new RegExp(String.raw`(\w+)\s*=\s*new\s+(?:${COMMAND_CONTROLLER})\s*\(\s*(\d+)\s*\)`, 'g');
   let m;
   while ((m = re.exec(stripComments(javaSource)))) out[m[1]] = parseInt(m[2], 10);
   return out;
@@ -103,6 +108,9 @@ const HID = {
   LeftTriggerAxis: 'leftTrigger', RightTriggerAxis: 'rightTrigger', L2Axis: 'leftTrigger', R2Axis: 'rightTrigger', L2Button: 'leftTrigger', R2Button: 'rightTrigger',
   BackButton: 'back', StartButton: 'start', ShareButton: 'back', CreateButton: 'back', OptionsButton: 'start',
   LeftStickButton: 'leftStick', RightStickButton: 'rightStick', L3Button: 'leftStick', R3Button: 'rightStick',
+  // WPILib 2027
+  ViewButton: 'back', MenuButton: 'start', LeftTrigger: 'leftTrigger', RightTrigger: 'rightTrigger', L2: 'leftTrigger', R2: 'rightTrigger',
+  FaceDownButton: 'a', FaceRightButton: 'b', FaceLeftButton: 'x', FaceUpButton: 'y',
 };
 
 // The `{ ... }` block of `case NAME -> switch (...) {`, or '' if none.
@@ -182,7 +190,7 @@ export function parseWrapperPorts(javaSource, constantsSrc) {
   const out = {};
   const src = stripComments(javaSource || '');
   for (const m of src.matchAll(/(\w+)\s*=\s*new\s+(\w+)\s*\(\s*([\w.]+)/g)) {
-    if (/^Command(?:Xbox|PS4|PS5|Generic)Controller$/.test(m[2])) continue;
+    if (new RegExp(`^(?:${COMMAND_CONTROLLER})$`).test(m[2])) continue;
     const p = resolveConstant(constantsSrc, m[3]);
     if (p !== null) out[m[1]] = p;
   }

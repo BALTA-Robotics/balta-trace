@@ -46,7 +46,7 @@ export async function loadRobot() {
     const sticks = { drive: cs.drive || ws.drive, rotate: cs.rotate || ws.rotate };
     const portsAll = { ...parseWrapperPorts(src, store.robot.constantsSrc || ''), ...parseControllerPorts(src) };
     if (sticks.drive && sticks.rotate) store.codeSticks = { drive: { pad: portsAll[sticks.drive.controller] ?? 0, stick: sticks.drive.stick }, rotate: { pad: portsAll[sticks.rotate.controller] ?? 0, axis: sticks.rotate.axis } };
-    if (/CommandPS[45]Controller/.test(src) && store.proj && !store.proj.controllerTypeSet) store.proj.controllerType = 'ps4';
+    if (/Command(?:PS[45]|DualShock4|DualSense)Controller/.test(src) && store.proj && !store.proj.controllerTypeSet) store.proj.controllerType = 'ps4';
     const ports = portsAll;
     const parsed = [...parseBindings(src), ...parseWrapperBindings(src, extra, (store.proj && store.proj.controllerType) || 'xbox')];
     const names = [...new Set(parsed.map((b) => b.controller))];

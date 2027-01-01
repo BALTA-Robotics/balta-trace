@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { rewriteCommandBinding, rewriteWrapperCase, controllerKind, CHANGEABLE_BUTTONS } from '../src/core/rewrite.js';
-import { parseBindings, parseWrapperBindings } from '../src/core/bindings.js';
+import { parseBindings, parseControllerPorts, parseWrapperBindings } from '../src/core/bindings.js';
 
 const rc = fs.readFileSync('tests/fixtures/RobotContainer.java', 'utf8');
 const robot = fs.readFileSync('tests/fixtures/wrapper/Robot.java', 'utf8');
@@ -81,5 +81,26 @@ describe('reading a wrapper for a PlayStation team', () => {
     const xb = parseWrapperBindings(robot, wrapper, 'xbox');
     expect(ps.find((b) => b.wrapperCase === 'intaking').button).toBe('x'); // □ is in the X position
     expect(xb.find((b) => b.wrapperCase === 'intaking').button).toBe('a');
+  });
+});
+
+describe('WPILib 2027 robot code', () => {
+  const src = `import org.wpilib.command2.button.CommandXboxController;
+CommandXboxController driver = new CommandXboxController(0);
+CommandDualShock4Controller op = new CommandDualShock4Controller(1);
+CommandGamepad pad = new CommandGamepad(2);
+driver.view().onTrue(a());
+op.dpadUp().onTrue(b());
+pad.faceDown().whileTrue(c());
+`;
+  const bs = parseBindings(src);
+  it('reads the new classes and button names', () => {
+    expect(bs.map((b) => [b.controller, b.button])).toEqual([['driver', 'back'], ['op', 'povUp'], ['pad', 'a']]);
+    expect(parseControllerPorts(src)).toMatchObject({ driver: 0, op: 1, pad: 2 });
+  });
+  it('writes the new names', () => {
+    expect(rewriteCommandBinding(src, bs[0], 'start').src).toContain('driver.menu().onTrue(a());');
+    expect(rewriteCommandBinding(src, bs[1], 'a').src).toContain('op.cross().onTrue(b());');
+    expect(rewriteCommandBinding(src, bs[2], 'y').src).toContain('pad.faceUp().whileTrue(c());');
   });
 });

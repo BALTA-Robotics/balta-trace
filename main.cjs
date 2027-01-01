@@ -116,6 +116,8 @@ ipcMain.handle('scanRobot', (_e, dir) => {
   const f = { robotDir: dir, robotDirExists: !!dir && fs.existsSync(dir) };
   if (!f.robotDirExists) return f;
   f.hasBuildGradle = fs.existsSync(path.join(dir, 'build.gradle'));
+  // edu.wpi.first.GradleRIO version "2026.2.1", org.wpilib.GradleRIO version "2027.1.1"
+  f.wpilibYear = +((readOr(path.join(dir, 'build.gradle')).match(/GradleRIO["']\s+version\s+["'](\d{4})\./) || [])[1] || 0);
   // search the project's own sources first, so a nested copy of the project is never picked
   const javaRoot = fs.existsSync(path.join(dir, 'src', 'main', 'java')) ? path.join(dir, 'src', 'main', 'java') : dir;
   const find = (name) => findFile(javaRoot, name);

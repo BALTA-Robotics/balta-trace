@@ -4,7 +4,7 @@
 //   wrapper class style    case intaking -> switch (type) { case XBOX -> xbox.getHID().getAButton(); ... }
 // Buttons use the standard (Xbox-position) names from bindings.js: 'x' is X on Xbox and □ on PlayStation.
 // Each function returns { src, changes: [{ line, before, after }] } or { error }.
-import { PS_ALIASES, matchParen } from './bindings.js';
+import { COMMAND_CONTROLLER, PS_ALIASES, matchParen } from './bindings.js';
 
 export const CHANGEABLE_BUTTONS = ['a', 'b', 'x', 'y', 'leftBumper', 'rightBumper', 'leftTrigger', 'rightTrigger', 'back', 'start', 'leftStick', 'rightStick'];
 
@@ -17,9 +17,17 @@ const XBOX_HID = { a: 'getAButton()', b: 'getBButton()', x: 'getXButton()', y: '
 const PS4_HID = { a: 'getCrossButton()', b: 'getCircleButton()', x: 'getSquareButton()', y: 'getTriangleButton()', leftBumper: 'getL1Button()', rightBumper: 'getR1Button()',
   leftTrigger: 'getL2Axis()', rightTrigger: 'getR2Axis()', back: 'getShareButton()', start: 'getOptionsButton()', leftStick: 'getL3Button()', rightStick: 'getR3Button()' };
 const HID = { xbox: XBOX_HID, ps4: PS4_HID, ps5: { ...PS4_HID, back: 'getCreateButton()' } };
+
+// WPILib 2027 (packages org.wpilib) renamed these; CommandGamepad names the buttons by position.
+const is2027 = (src) => /\borg\.wpilib\./.test(src);
+CMD.gamepad = { ...XBOX_CMD, a: 'faceDown', b: 'faceRight', x: 'faceLeft', y: 'faceUp' };
+HID.gamepad = { ...XBOX_HID, a: 'getFaceDownButton()', b: 'getFaceRightButton()', x: 'getFaceLeftButton()', y: 'getFaceUpButton()' };
+const CMD_2027 = { ...CMD, xbox: { ...XBOX_CMD, back: 'view', start: 'menu' } };
+const axes2027 = { leftTrigger: 'getLeftTrigger()', rightTrigger: 'getRightTrigger()' }, psAxes2027 = { leftTrigger: 'getL2()', rightTrigger: 'getR2()' };
+const HID_2027 = { xbox: { ...XBOX_HID, ...axes2027, back: 'getViewButton()', start: 'getMenuButton()' }, ps4: { ...HID.ps4, ...psAxes2027 }, ps5: { ...HID.ps5, ...psAxes2027 }, gamepad: { ...HID.gamepad, ...axes2027 } };
 const isAxis = (b) => b === 'leftTrigger' || b === 'rightTrigger';
 
-const kindOf = (s) => (/PS5/i.test(s) ? 'ps5' : /PS4/i.test(s) ? 'ps4' : /XBOX/i.test(s) ? 'xbox' : null);
+const kindOf = (s) => (/PS5|DualSense/i.test(s) ? 'ps5' : /PS4|DualShock/i.test(s) ? 'ps4' : /XBOX/i.test(s) ? 'xbox' : /CommandGamepad/.test(s) ? 'gamepad' : null);
 const lineAt = (src, i) => src.slice(0, i).split('\n').length;
 const lineText = (src, i) => { const a = src.lastIndexOf('\n', i - 1) + 1; const e = src.indexOf('\n', i); return src.slice(a, e < 0 ? src.length : e).replace(/\r$/, ''); };
 const squash = (s) => s.replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
@@ -50,8 +58,8 @@ function apply(src, edits) {
 }
 
 export function controllerKind(src, name) {
-  const m = new RegExp(String.raw`\b(Command(?:Xbox|PS4|PS5)Controller)\s+${name}\b`).exec(src)
-    || new RegExp(String.raw`\b${name}\s*=\s*new\s+(Command(?:Xbox|PS4|PS5)Controller)\b`).exec(src);
+  const m = new RegExp(String.raw`\b(${COMMAND_CONTROLLER})\s+${name}\b`).exec(src)
+    || new RegExp(String.raw`\b${name}\s*=\s*new\s+(${COMMAND_CONTROLLER})\b`).exec(src);
   return m ? kindOf(m[1]) : null;
 }
 
@@ -70,7 +78,7 @@ export function rewriteCommandBinding(src, binding, newButton) {
     if ((PS_ALIASES[method] || method) !== binding.button) continue;
     const open = m.index + m[0].length - 1, close = matchParen(src, open);
     if (close < 0 || squash(src.slice(open + 1, close)) !== squash(binding.command)) continue;
-    hits.push({ at: m.index + binding.controller.length + 1, len: method.length, text: CMD[kind][newButton] });
+    hits.push({ at: m.index + binding.controller.length + 1, len: method.length, text: (is2027(src) ? CMD_2027 : CMD)[kind][newButton] });
   }
   if (!hits.length) return { error: 'Could not find this binding in the code any more. Rescan and try again.' };
   if (hits.length > 1) return { error: 'This exact binding is in the code more than once; change it by hand.' };
@@ -88,7 +96,7 @@ export function rewriteWrapperCase(src, caseName, newButton, family) {
   let depth = 1, end = start;
   for (; end < src.length && depth; end++) { if (mask[end]) continue; if (src[end] === '{') depth++; else if (src[end] === '}') depth--; }
   const block = src.slice(start, end - 1);
-  const want = family === 'xbox' ? ['xbox'] : ['ps4', 'ps5'];
+  const want = family === 'xbox' ? ['xbox', 'gamepad'] : ['ps4', 'ps5'];
   const label = family === 'xbox' ? 'XBOX' : 'PS4/PS5';
   const edits = [];
   const caseRe = /case\s+(\w+)\s*->(\s*)([^;]*);/g;
@@ -100,7 +108,7 @@ export function rewriteWrapperCase(src, caseName, newButton, family) {
     const v = expr.match(/(\w+)\.getHID\(\)/);
     if (!v) return { error: `The ${c[1]} line for "${caseName}" is not written as ...getHID().getXxxButton(); change it by hand.` };
     const thr = (expr.match(/>\s*([\d.]+)/) || [])[1] || '0.5';
-    const text = `${v[1]}.getHID().${HID[kind][newButton]}${isAxis(newButton) ? ` > ${thr}` : ''}`;
+    const text = `${v[1]}.getHID().${(is2027(src) ? HID_2027 : HID)[kind][newButton]}${isAxis(newButton) ? ` > ${thr}` : ''}`;
     edits.push({ at: start + c.index + c[0].length - 1 - expr.length, len: expr.length, text });
   }
   if (!edits.length) return { error: `"case ${caseName}" has no ${label} line to change.` };
