@@ -59,6 +59,7 @@ export async function showProjectsHome() {
     <div class="ovhead"><img src="assets/logo.svg" alt=""><div><h1>Projects</h1><p>One project per robot. Switch any time.</p></div></div>
     <div class="projgrid">
       <button class="projcard new" id="newProj"><span class="plus">+</span>New project</button>
+      <button class="projcard new" id="fromGit"><span class="plus">⬇</span>From GitHub</button>
       ${all.map((p) => `
         <button class="projcard ${store.proj && store.proj.name === p.name ? 'cur' : ''}" data-open="${esc(p.name)}">
           <b>${esc(p.name)}</b>
@@ -70,6 +71,7 @@ export async function showProjectsHome() {
     <div class="ovfoot"><span class="sub">Saved in <a href="#" id="root">${esc(root)}</a></span><span class="spacer"></span>
       ${store.proj ? '<button class="btn" id="close">Back</button>' : ''}<button class="btn" id="tut">Tutorial</button></div>`, { wide: true });
   box.querySelector('#newProj').addEventListener('click', async () => { const { openWizard } = await import('./wizard.js'); openWizard(1, { isNew: true }); });
+  box.querySelector('#fromGit').addEventListener('click', async () => { const { projectFromRepo } = await import('./git.js'); projectFromRepo(); });
   box.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openProj(b.dataset.open)));
   box.querySelector('#root').addEventListener('click', (e) => { e.preventDefault(); window.balta.openFolder(root); });
   box.querySelector('#tut').addEventListener('click', async () => { const { showTutorial } = await import('./tutorial.js'); showTutorial(); });

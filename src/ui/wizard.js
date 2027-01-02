@@ -14,6 +14,7 @@ const padName = (p) => (p === 0 ? 'driver (pad 0)' : p === 1 ? 'operator (pad 1)
 
 export function openWizard(s = 1, opts = {}) {
   isNew = !!opts.isNew;
+  draft = opts.draft || {};
   step = isNew ? 1 : s;
   render();
 }
@@ -47,20 +48,20 @@ function render() {
 }
 
 // ---- 1. project ----
-let draftDir = null;
+let draft = {}; // what is filled in on this page before it is saved: { dir, name, type }
 function stepProject(back) {
   const p = store.proj && !isNew ? store.proj : null;
-  const type = p ? p.controllerType : 'xbox';
-  const dir = p ? p.robotDir : draftDir;
+  const type = draft.type || (p ? p.controllerType : 'xbox');
+  const dir = draft.dir || (p ? p.robotDir : null);
   const box = showOverlay(frame(back, `
     <h2>Which robot?</h2>
-    <div class="field wide"><label>Project name</label><input class="input" id="wName" value="${esc(p ? p.name : '')}" ${p ? 'disabled' : ''} placeholder="e.g. 2026 Robot"></div>
+    <div class="field wide"><label>Project name</label><input class="input" id="wName" value="${esc(p ? p.name : (draft.name || '').replace(/[^\w -]/g, ' ').trim())}" ${p ? 'disabled' : ''} placeholder="e.g. 2026 Robot"></div>
     <div class="field wide"><label>Controller</label><div class="seg">
       <button class="btn ${type === 'xbox' ? 'primary' : ''}" data-type="xbox">Xbox</button><button class="btn ${type === 'ps4' ? 'primary' : ''}" data-type="ps4">PS4 / PS5</button></div></div>
     <div class="field wide"><label>Robot code folder</label><div>
       <div class="path" id="wDir">${esc(dir || 'not chosen')}</div>
-      <div class="row" style="margin-top:6px"><button class="btn" id="wPick">Pick folder…</button><button class="btn" id="wNone">I don't have robot code yet</button></div>
-      <p class="sub" style="margin-top:6px">Pick the folder with <code>build.gradle</code>. No code yet? Balta Trace makes a folder in this project and writes <code>RobotContainer.java</code> for you in the Checkup step.</p></div></div>
+      <div class="row" style="margin-top:6px"><button class="btn" id="wPick">Pick folder…</button><button class="btn" id="wGit">From GitHub…</button><button class="btn" id="wNone">I don't have robot code yet</button></div>
+      <p class="sub" style="margin-top:6px">Pick the folder with <code>build.gradle</code>, or a GitHub repo: Balta Trace downloads it. No code yet? Balta Trace makes a folder in this project and writes <code>RobotContainer.java</code> for you in the Checkup step.</p></div></div>
     <div class="msg" id="wErr"></div>`, '<button class="btn primary" id="wNext">Next →</button>'), { wide: true });
   let ctype = type;
   box.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => {
@@ -70,7 +71,12 @@ function stepProject(back) {
   let chosen = dir, noCode = false;
   box.querySelector('#wPick').addEventListener('click', async () => {
     const r = await window.balta.pickProject();
-    if (r) { chosen = r.dir; noCode = false; box.querySelector('#wDir').textContent = chosen; draftDir = chosen; }
+    if (r) { chosen = r.dir; noCode = false; box.querySelector('#wDir').textContent = chosen; draft.dir = chosen; }
+  });
+  box.querySelector('#wGit').addEventListener('click', async () => {
+    draft.name = box.querySelector('#wName').value; draft.type = ctype;
+    const { openRepoPicker } = await import('./git.js');
+    openRepoPicker({ onBack: render, onPick: ({ dir: d, name }) => { draft.dir = d; draft.name = draft.name || name; render(); } });
   });
   box.querySelector('#wNone').addEventListener('click', () => { noCode = true; chosen = null; box.querySelector('#wDir').textContent = 'A new "robot" folder inside this project'; });
   box.querySelector('#wNext').addEventListener('click', async () => {
@@ -86,7 +92,7 @@ function stepProject(back) {
     if (!chosen) { err.textContent = 'Pick the robot code folder, or choose "I don\'t have robot code yet".'; return; }
     proj.robotDir = chosen; proj.controllerType = ctype; proj.controllerTypeSet = true;
     await window.balta.saveProject(proj.name, proj);
-    store.proj = proj; draftDir = null; isNew = false;
+    store.proj = proj; draft = {}; isNew = false;
     try { localStorage.setItem('bt.currentProject', proj.name); } catch { /* ignore */ }
     await loadRobot();
     if (!proj.sticks && store.codeSticks) { proj.sticks = store.codeSticks; saveProj(); }

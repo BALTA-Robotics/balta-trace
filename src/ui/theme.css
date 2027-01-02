@@ -228,3 +228,16 @@ table.hist tr[data-h]:hover, table.hist tr.active { background: var(--panel-2); 
 .sidepick button.on[data-side="red"] { background: #C62828; }
 .sidenote { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); background: rgba(18,20,23,.92); color: #fff; border: 1px solid #E5484D; border-radius: 6px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; pointer-events: none; }
 .sidenote[hidden] { display: none; }
+
+/* GitHub (Project tab, repo picker, send) */
+.giterr { white-space: pre-line; word-break: break-word; }
+.repolist { display: grid; gap: 6px; margin-top: 10px; max-height: 46vh; overflow-y: auto; }
+.repo { text-align: left; background: var(--panel-2); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; font: inherit; }
+.repo:hover, .repo:focus-visible { border-color: var(--accent); }
+.repo span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.gitfiles { max-height: 36vh; overflow-y: auto; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.gitfiles label { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 12px; font-family: var(--mono); word-break: break-all; }
+.gk { font-size: 10px; width: 52px; flex: none; color: var(--warn); }
+.gk.new { color: var(--ok); } .gk.deleted, .gk.conflict { color: var(--danger); }
+#gitbox .row { flex-wrap: wrap; }
+#gitbox .btn { padding: 7px 10px; white-space: nowrap; }

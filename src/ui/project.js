@@ -3,6 +3,7 @@ import { store, status, renderSide } from './app.js';
 import { parseBindings, parseControllerPorts, triggerMode, parseSticks, parseWrapperBindings, parseWrapperSticks, parseWrapperPorts, registeredCommands } from '../core/bindings.js';
 import { saveProj, showProjectsHome } from './projects.js';
 import { renderCheckup } from './checkup.js';
+import { renderGit } from './git.js';
 import { describeSticks } from '../core/sticks.js';
 import { SPAWN_MODES } from '../core/spawn.js';
 import { CHANGEABLE_BUTTONS } from '../core/rewrite.js';
@@ -140,6 +141,7 @@ export function render(el) {
     <div class="section"><h3>Robot code</h3><div class="path">${esc(pr.robotDir || 'none')}</div>
       ${store.project.containerPath ? `<div class="path" style="margin-top:6px">✓ ${esc(store.project.containerPath.slice((pr.robotDir || '').length + 1))}</div>` : ''}
       <div class="row" style="margin-top:6px"><button class="btn" id="rescan">Rescan</button><button class="btn" id="open">Change folder…</button></div></div>
+    <div class="section"><h3>GitHub</h3><div id="gitbox"></div></div>
     <div class="section"><h3>Robot</h3><div id="robotSize"></div></div>
     <div class="section"><h3>Drive sticks (swerve)</h3><div class="sub">${esc(describeSticks(pr.sticks, padName))}</div></div>
     <div class="section"><h3>Practice robot</h3><p class="sub">No robot? Start a fake swerve robot on this computer and drive it with your controller.</p><div id="practice"></div><div id="spawn"></div></div>
@@ -155,6 +157,7 @@ export function render(el) {
     if (r) { pr.robotDir = r.dir; saveProj(); loadRobot(); }
   });
   renderCheckup(el.querySelector('#checkup'));
+  renderGit(el.querySelector('#gitbox'));
   renderRobotSize(el.querySelector('#robotSize'));
   renderPractice(el.querySelector('#practice'));
   renderSpawn(el.querySelector('#spawn'));

@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('balta', {
   deletePath: (dir, name, apply) => ipcRenderer.invoke('deletePath', dir, name, apply),
   writeNavgrid: (dir, text, apply) => ipcRenderer.invoke('writeNavgrid', dir, text, apply),
   writePpSize: (dir, widthCm, lengthCm, apply) => ipcRenderer.invoke('writePpSize', dir, widthCm, lengthCm, apply),
+  git: (op, ...args) => ipcRenderer.invoke('git', op, ...args),
+  onGitProgress: (fn) => { ipcRenderer.removeAllListeners('gitProgress'); ipcRenderer.on('gitProgress', (_e, what, pct) => fn(what, pct)); },
   copyText: (text) => ipcRenderer.invoke('copyText', text),
   startFakeRobot: () => ipcRenderer.invoke('startFakeRobot'),
   stopFakeRobot: () => ipcRenderer.invoke('stopFakeRobot'),

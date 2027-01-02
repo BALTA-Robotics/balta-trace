@@ -77,6 +77,22 @@ The app opens with the team's opening (a click or any key skips it) and a short 
 
 > The Driver Station and Balta Trace both read the controller at the same time. Keep the DS open and the robot enabled while recording.
 
+## Robot code from GitHub
+
+You don't need the robot code on the computer: **Projects → From GitHub** (or **From GitHub…** in the setup, or **Project → GitHub**) lists the
+repos your GitHub account can see. Pick one, or paste an address, and Balta Trace downloads it to `Documents/Balta Trace/Repos/<owner>/<repo>`,
+finds the robot project in it and reads the code. A folder you picked yourself works too, if it is a git repo.
+
+- **⟳ Update** gets the newest commits. Your own edits and commits are kept. If the same lines changed on both sides, nothing is merged and it says which files.
+- **Branch** switches to another branch of the repo.
+- **⬆ Send…** shows every changed file. Only the ones you tick are committed and pushed to the current branch (paths are ticked for you). It never force-pushes.
+- The project remembers its repo. Open it on another computer and **⬇ Download it** gets the code there.
+
+It uses the **git** on your computer (on Windows also the one inside GitHub Desktop) and the GitHub sign-in git already has:
+Git Credential Manager (part of Git for Windows) or GitHub CLI (`gh auth login`, then `gh auth setup-git`). Public repos can be downloaded without signing in.
+If git has no name set up, commits are made in the name of the signed-in GitHub account with its private noreply address.
+The robot's Wi-Fi usually has no internet: update and send before you connect to it.
+
 ## Changing a button in your robot code
 
 In **Project → Buttons from your code**, each button is a dropdown. Pick a new button and Balta Trace:

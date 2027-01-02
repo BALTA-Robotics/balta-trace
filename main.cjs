@@ -110,6 +110,34 @@ ipcMain.handle('makeProjectRobotDir', (_e, name) => {
 });
 ipcMain.handle('openFolder', (_e, p) => require('electron').shell.openPath(String(p)));
 
+// ---- GitHub: download, update and send the robot code (src/git/repo.mjs) ----
+const reposRoot = () => process.env.BT_REPOS_DIR || path.join(app.getPath('documents'), 'Balta Trace', 'Repos');
+ipcMain.handle('git', async (e, op, ...a) => {
+  try {
+    const g = await import(pathToFileURL(path.join(__dirname, 'src/git/repo.mjs')).href);
+    const ops = {
+      root: () => reposRoot(),
+      parse: (text) => g.parseRepoUrl(text),
+      repos: () => g.listRepos(),
+      state: (dir) => g.repoState(String(dir)),
+      branches: (root) => g.listBranches(String(root)),
+      fetch: async (root, quiet) => { await g.fetchRepo(String(root), { quiet: !!quiet }); return true; },
+      pull: (root) => g.pull(String(root)),
+      switch: async (root, branch) => { await g.switchBranch(String(root), String(branch)); return true; },
+      send: (root, files, message) => g.commitPush(String(root), files, message),
+      clone: async (url, branch) => {
+        const u = g.parseRepoUrl(url);
+        if (!u) throw new Error('That is not a repo address.');
+        const dest = path.join(reposRoot(), u.owner, u.repo);
+        const r = await g.cloneRepo(u.url, dest, { branch: branch ? String(branch) : undefined, onProgress: (what, pct) => { if (!e.sender.isDestroyed()) e.sender.send('gitProgress', what, pct); } });
+        return { ...r, root: dest, dirs: g.findRobotDirs(dest) };
+      },
+    };
+    if (!Object.hasOwn(ops, op)) throw new Error('Unknown git action');
+    return { value: await ops[op](...a) };
+  } catch (err) { return { error: err.message }; }
+});
+
 // ---- robot project scan + safe fixes ----
 const readOr = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
 ipcMain.handle('scanRobot', (_e, dir) => {
