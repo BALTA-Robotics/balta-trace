@@ -25,10 +25,10 @@ export function showTutorial(i = 0) {
   const done = async () => {
     try { localStorage.setItem('bt.tutorialDone', '1'); } catch { /* ignore */ }
     hideOverlay();
-    const { showProjectsHome, openProj } = await import('./projects.js');
+    const { bootProjects, openProj } = await import('./projects.js');
     if (store.proj && store.proj.setupDone) return;
     if (store.proj) return openProj(store.proj.name);
-    showProjectsHome();
+    bootProjects(); // the project another app asked for (--project), else the list
   };
   box.querySelector('#tSkip').addEventListener('click', done);
   box.querySelector('#tBack')?.addEventListener('click', () => showTutorial(i - 1));

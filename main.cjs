@@ -20,9 +20,10 @@ function findFile(dir, name, depth = 0) {
   return null;
 }
 
+let win = null;
 function createWindow() {
   nativeTheme.themeSource = 'dark';
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 1440, height: 880, minWidth: 1000, minHeight: 640,
     backgroundColor: '#121417', title: 'Balta Trace',
     icon: path.join(__dirname, 'src/ui/assets/icon.png'),
@@ -344,5 +345,15 @@ ipcMain.handle('startFakeRobot', async () => {
 ipcMain.handle('stopFakeRobot', () => { if (fake) { fake.close(); fake = null; } return true; });
 ipcMain.handle('fakeRobotRunning', () => !!fake);
 
-app.whenReady().then(createWindow);
+// One window: a second start hands its options to the one that is open, so two copies never write the same project.
+if (!process.env.BT_SCREENSHOT && !app.requestSingleInstanceLock({ argv: process.argv })) app.quit();
+else {
+  app.on('second-instance', (_e, _argv, _cwd, data) => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+    if (Array.isArray(data?.argv)) win.webContents.send('startArgs', data.argv.map(String));
+  });
+  app.whenReady().then(createWindow);
+}
 app.on('window-all-closed', () => app.quit());

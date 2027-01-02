@@ -289,7 +289,7 @@ AppImages need FUSE; on Ubuntu install it with `sudo apt install libfuse2t64` (`
 
 ### Start options
 
-`--project=<name>` opens that Balta Trace project and `--address=<robot address>` connects there, for example `localhost` for a simulator. The address is used for that run only and is not saved.
+`--project=<name>` opens that Balta Trace project and `--address=<robot address>` connects there, for example `localhost` for a simulator. The address is used for that run only and is not saved. Balta Trace runs once at a time: starting it again brings the open window to the front and passes it the options, except while you are recording or running an auto.
 
 ## Development
 
