@@ -280,7 +280,7 @@ AppImages need FUSE; on Ubuntu install it with `sudo apt install libfuse2t64` (`
 
 ### Start options
 
-`--project=<name>` opens that Balta Trace project and `--address=<robot address>` connects there, for example `localhost` for a simulator. The address is used for that run only and is not saved. The Balta desktop app uses both to open Balta Trace together with Crucible.
+`--project=<name>` opens that Balta Trace project and `--address=<robot address>` connects there, for example `localhost` for a simulator. The address is used for that run only and is not saved.
 
 ## Development
 
