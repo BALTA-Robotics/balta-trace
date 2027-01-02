@@ -13,6 +13,7 @@ import * as checkup from './checkup.js';
 import { bootProjects, showProjectsHome, saveProj } from './projects.js';
 import { showTutorial } from './tutorial.js';
 import { endOpening } from './opening.js';
+import { parseStartArgs, settingsToSave } from '../core/startargs.js';
 
 const PANELS = { project: projectPanel, record: recordPanel, edit: editPanel, test: testPanel, settings: settingsPanel };
 const MODULES = [robot, ...Object.values(PANELS), checkup]; // robot first so panels see fresh pose
@@ -59,8 +60,9 @@ function fieldImage(f) {
   return fieldImgs[f.id];
 }
 
+const startAddress = { address: null, saved: '' }; // --address: used for this run, never saved
 export function saveSettings() {
-  try { localStorage.setItem('bt.settings', JSON.stringify(store.settings)); } catch { /* ignore */ }
+  try { localStorage.setItem('bt.settings', JSON.stringify(settingsToSave(store.settings, startAddress))); } catch { /* ignore */ }
 }
 
 const $ = (id) => document.getElementById(id);
@@ -186,6 +188,14 @@ $('team').addEventListener('change', () => {
 for (const b of document.querySelectorAll('#rail button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 new ResizeObserver(resize).observe(canvas.parentElement);
 resize();
+const startArgs = parseStartArgs(await window.balta.startArgs());
+if (startArgs.address) {
+  Object.assign(startAddress, { address: startArgs.address, saved: store.settings.address });
+  store.settings.address = startArgs.address;
+}
+if (startArgs.project && await window.balta.projectExists(startArgs.project)) {
+  try { localStorage.setItem('bt.currentProject', startArgs.project); } catch { /* ignore */ }
+}
 for (const p of MODULES) if (p.init) p.init();
 $('projBtn').addEventListener('click', showProjectsHome);
 $('helpBtn').addEventListener('click', () => showTutorial());

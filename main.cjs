@@ -54,6 +54,7 @@ ipcMain.handle('pickProject', async (e) => {
   });
   return r.canceled || !r.filePaths[0] ? null : { dir: r.filePaths[0] };
 });
+ipcMain.handle('startArgs', () => process.argv);
 ipcMain.handle('findFile', (_e, dir, name) => findFile(dir, name));
 ipcMain.handle('readText', (_e, p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } });
 ipcMain.handle('exists', (_e, p) => fs.existsSync(p));
