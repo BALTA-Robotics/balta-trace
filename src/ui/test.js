@@ -1,5 +1,5 @@
 // Test tab: send an auto and its paths to the robot (no deploy), run it, and compare what the robot drove with the plan.
-import { store, status, renderSide, currentField, showTab } from './app.js';
+import { store, status, renderSide, currentField, showTab, setHud } from './app.js';
 import { setPath } from './edit.js';
 import { autoLimit, limitInput, wireLimit } from './autolimit.js';
 import { flipPose } from '../core/bridge.js';
@@ -166,7 +166,8 @@ onAuto((what, v) => {
 let lastLine = null;
 export function tick() {
   if (store.tab === 'test') { const l = `${robotLine()}|${run ? run.phase : ''}`; if (l !== lastLine) { lastLine = l; renderSide(); } }
-  if (store.tab === 'test' && run && run.phase === 'running') setHud(`<span class="chip rec">▶ ${esc(run.name)} ${((performance.now() - run.t0) / 1000).toFixed(1)} s</span><span class="chip">${run.events.length} events</span>`);
+  if (store.tab === 'test' && run && run.phase === 'running') { run.hud = true; setHud(`<span class="chip rec">▶ ${esc(run.name)} ${((performance.now() - run.t0) / 1000).toFixed(1)} s</span><span class="chip">${run.events.length} events</span>`); }
+  else if (run && run.hud) { run.hud = false; if (store.tab === 'test') setHud(''); }
 }
 // Sample the robot pose every 20 ms on a timer, so the run is recorded even when the window isn't drawing.
 function sample() {

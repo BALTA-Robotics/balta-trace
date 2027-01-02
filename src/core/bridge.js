@@ -6,6 +6,8 @@
 //   x -> fieldLength - x,  y -> fieldWidth - y,  heading -> heading + 180 deg.
 
 export const BRIDGE = { target: '/BaltaTrace/Target', request: '/BaltaTrace/Request', status: '/BaltaTrace/Status' };
+// BALTA Crucible publishes this while it simulates the robot: it moves the simulated robot itself on a "reset".
+export const SIM_TOPIC = '/BaltaTrace/Sim';
 // WPILib publishes the alliance here. Which of the two a robot has also tells its year.
 export const ALLIANCE_TOPIC = '/FMSInfo/IsRedAlliance';
 export const ALLIANCE_TOPIC_2027 = '/DriverStation/IsRedAlliance';

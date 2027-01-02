@@ -115,7 +115,7 @@ Before recording, put the robot where the path should start. **Record → Start 
   PathPlanner stores every path from the blue side and flips it on red (2026: rotated 180° around the field center).
   If you record on **red**, Balta Trace flips the recording to the blue side when you click **Make path**, so it ends up right on both alliances.
 - **Start point**: the same choices as the practice robot's spawn: simulation start (0, 0), start of the open path (flipped on red), or a point you place on the field.
-- **⟲ Reset pose**: the robot's pose estimate jumps to the start point. Works in simulation, or on a real robot while it is **disabled** (it isn't moving).
+- **⟲ Reset pose**: the robot's pose estimate jumps to the start point (in BALTA Crucible the simulated robot moves there too). Works in simulation, or on a real robot while it is **disabled** (it isn't moving).
 - **➜ Drive there**: the robot drives itself to the start with PathPlanner pathfinding (it goes around the HUBs using `deploy/pathplanner/navgrid.json`). The robot must be **enabled in teleop**. Touching the sticks stops it, and so does **■**.
 
 The practice robot does both by itself. A real robot or the WPILib simulator needs **`BaltaTraceBridge`** in the robot code:
@@ -154,6 +154,15 @@ Notes:
 - Only **event markers** in paths are reported. Named commands placed in the auto itself still run, but PathPlannerLib gives no way to see them.
 - If the open path in **Edit** has unsaved changes, you're asked first: the robot always runs the saved file.
 - Works with the **practice robot** too (it follows the paths and respects the walls), so you can try the tab with no hardware.
+
+## With BALTA Crucible (simulator)
+
+[BALTA Crucible](https://github.com/BALTA-Robotics/Crucible) runs your robot code against simulated physics. Balta Trace connects to it like to a real robot:
+
+1. Open the same robot code folder in both. In Crucible press **Launch robot** and **Start sim**.
+2. Set **Settings → Robot address** to `localhost` here. The simulated robot shows live on the field, and you can record it.
+3. **⟲ Reset pose** (Record) and **⟲ Back to start** (Test) put the *simulated robot itself* on the start, not only its pose estimate. This works without `BaltaTraceBridge`; it needs a Crucible version that has it (the Record tab then says *Crucible: ready*).
+4. Try a path on Crucible's field: with `BaltaTraceBridge` in the robot code, use **Test → ▶ Send & Run** with the robot enabled in teleop. Without it, save the path and its auto, press **Relaunch** in Crucible so the robot code finds the new auto, choose it in the auto chooser and enable autonomous.
 
 ## Turning the field
 
@@ -277,6 +286,10 @@ chmod +x Balta-Trace-*.AppImage
 
 If it closes straight away with a "SUID sandbox" error (Ubuntu 24.04 and newer), start it with `--no-sandbox`.
 AppImages need FUSE; on Ubuntu install it with `sudo apt install libfuse2t64` (`libfuse2` on 22.04).
+
+### Start options
+
+`--project=<name>` opens that Balta Trace project and `--address=<robot address>` connects there, for example `localhost` for a simulator. The address is used for that run only and is not saved. Balta Trace runs once at a time: starting it again brings the open window to the front and passes it the options, except while you are recording or running an auto.
 
 ## Development
 

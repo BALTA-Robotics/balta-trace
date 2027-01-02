@@ -10,9 +10,13 @@ import * as testPanel from './test.js';
 import * as settingsPanel from './settings.js';
 import * as robot from './robot.js';
 import * as checkup from './checkup.js';
-import { bootProjects, showProjectsHome, saveProj } from './projects.js';
+import { onTopicChange } from './settings.js';
+import { isRecording } from './record.js';
+import { isRunning } from './test.js';
+import { bootProjects, showProjectsHome, saveProj, openProj } from './projects.js';
 import { showTutorial } from './tutorial.js';
 import { endOpening } from './opening.js';
+import { parseStartArgs, settingsToSave } from '../core/startargs.js';
 
 const PANELS = { project: projectPanel, record: recordPanel, edit: editPanel, test: testPanel, settings: settingsPanel };
 const MODULES = [robot, ...Object.values(PANELS), checkup]; // robot first so panels see fresh pose
@@ -59,8 +63,9 @@ function fieldImage(f) {
   return fieldImgs[f.id];
 }
 
+const startAddress = { address: null, saved: '' }; // --address: used for this run, never saved
 export function saveSettings() {
-  try { localStorage.setItem('bt.settings', JSON.stringify(store.settings)); } catch { /* ignore */ }
+  try { localStorage.setItem('bt.settings', JSON.stringify(settingsToSave(store.settings, startAddress))); } catch { /* ignore */ }
 }
 
 const $ = (id) => document.getElementById(id);
@@ -186,6 +191,26 @@ $('team').addEventListener('change', () => {
 for (const b of document.querySelectorAll('#rail button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 new ResizeObserver(resize).observe(canvas.parentElement);
 resize();
+function useStartAddress(address) {
+  if (store.settings.address !== startAddress.address) startAddress.saved = store.settings.address; // what the user typed stays saved
+  startAddress.address = store.settings.address = address;
+}
+const startArgs = parseStartArgs(await window.balta.startArgs());
+if (startArgs.address) useStartAddress(startArgs.address);
+if (startArgs.project && await window.balta.projectExists(startArgs.project)) {
+  try { localStorage.setItem('bt.currentProject', startArgs.project); } catch { /* ignore */ }
+}
+// Started again while it is open: the options come here.
+window.balta.onStartArgs(async (argv) => {
+  const { address, project } = parseStartArgs(argv);
+  const other = project && project !== store.proj?.name && await window.balta.projectExists(project);
+  if ((other || (address && address !== store.settings.address)) && (isRecording() || isRunning())) {
+    status('Another app asked for a different project or address: stop the recording or the auto first, then try again', true);
+    return;
+  }
+  if (address && address !== store.settings.address) { useStartAddress(address); for (const fn of onTopicChange) fn(); }
+  if (other && !document.querySelector('.overlay .tut')) openProj(project);
+});
 for (const p of MODULES) if (p.init) p.init();
 $('projBtn').addEventListener('click', showProjectsHome);
 $('helpBtn').addEventListener('click', () => showTutorial());

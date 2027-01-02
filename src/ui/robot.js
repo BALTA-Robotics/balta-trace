@@ -3,7 +3,7 @@ import { decodeMulti, encode } from '../../node_modules/@msgpack/msgpack/dist.es
 import { fieldObstacles, buildGrid, findRoute, pathHits, turnHits } from '../core/obstacles.js';
 import { centerLine, keepOnHalf, overLine } from '../core/half.js';
 import { robotSize } from '../core/robotsize.js';
-import { BRIDGE, ALLIANCE_TOPIC, ALLIANCE_TOPIC_2027, effectiveAlliance, flipPose, requestText, swapOrigin } from '../core/bridge.js';
+import { BRIDGE, SIM_TOPIC, ALLIANCE_TOPIC, ALLIANCE_TOPIC_2027, effectiveAlliance, flipPose, requestText, swapOrigin } from '../core/bridge.js';
 import { AUTO, parseAutoStatus, parseEvent } from '../core/autotest.js';
 import { store, saveSettings, currentField } from './app.js';
 import { resolveSpawn, spawnMessage } from '../core/spawn.js';
@@ -26,6 +26,9 @@ export function latestPose() { return watcher && watcher.status === 'ok' ? swapp
 const swapped = (p) => (p && store.robotCentered ? swapOrigin(p, currentField()) : p);
 export function robotLink() { return !client || client.status !== 'connected' ? 'none' : client.fakeRobot ? 'practice' : store.bridgeSeen ? 'bridge' : 'nobridge'; }
 
+// BALTA Crucible is simulating this robot: it can put it at the start, also when the robot code has no BaltaTraceBridge.
+export function inSim() { return !!client && client.hasTopic(SIM_TOPIC); }
+
 function start() {
   stop();
   const host = (store.settings.address || '').trim() || teamToAddress(store.settings.team);
@@ -36,6 +39,7 @@ function start() {
   c.publish(BRIDGE.target, 'double[]');
   c.publish(BRIDGE.request, 'string');
   c.subscribe(BRIDGE.status, (v) => { if (client === c) { store.bridgeStatus = String(v); store.bridgeSeen = true; } });
+  c.subscribe(SIM_TOPIC, (v) => { if (client === c) store.simStatus = String(v); });
   c.subscribe(ALLIANCE_TOPIC, (v) => { if (client === c) store.robotIsRed = !!v; });
   c.subscribe(ALLIANCE_TOPIC_2027, (v) => { if (client === c) { store.robotIsRed = !!v; store.robotCentered = true; } });
   // auto test bench (Test tab)
@@ -125,7 +129,7 @@ function rawStart() {
 let reqSeq = Date.now();
 export function bridgeRequest(action, pose = null) {
   if (!client || client.status !== 'connected') return 'Not connected to a robot';
-  if (!client.fakeRobot && !store.bridgeSeen) return 'The robot code has no BaltaTraceBridge yet (see README: Start position)';
+  if (!client.fakeRobot && !store.bridgeSeen && !(action === 'reset' && inSim())) return 'The robot code has no BaltaTraceBridge yet (see README: Start position)';
   const p = swapped(pose || startPose());
   if (action !== 'cancel') client.setValue(BRIDGE.target, [p.x, p.y, p.rotDeg]);
   client.setValue(BRIDGE.request, requestText(++reqSeq, action));
@@ -167,7 +171,7 @@ function world() {
 let driveCache = { robot: null, info: null };
 export function driveInfo() {
   const r = store.robot;
-  if (driveCache.robot !== r) driveCache = { robot: r, info: parseDrive(r ? { tuner: r.tunerSrc, setup: r.containerSrc, drivetrain: r.drivetrainSrc, pp: r.ppSettings } : {}) };
+  if (driveCache.robot !== r || !driveCache.info) driveCache = { robot: r, info: parseDrive(r ? { tuner: r.tunerSrc, setup: r.containerSrc, drivetrain: r.drivetrainSrc, pp: r.ppSettings } : {}) };
   return driveCache.info;
 }
 export const driving = () => driveModel(driveInfo(), store.proj && store.proj.realSpeed);

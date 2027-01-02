@@ -1,7 +1,7 @@
 // Record tab: drive the robot; controller buttons and keyboard keys drop event markers / zones; then make a path.
 import { store, status, setHud, renderSide, showTab, currentField } from './app.js';
 import { drawTrail, drawMarkers } from './field.js';
-import { readGamepads, alliance, bridgeRequest, obstacles, robotHalf, clearance, half } from './robot.js';
+import { readGamepads, alliance, bridgeRequest, obstacles, robotHalf, clearance, half, inSim } from './robot.js';
 import { overLine } from '../core/half.js';
 import { buildGrid, toNavgrid } from '../core/obstacles.js';
 import { renderSpawn, pointer as spawnPointer, key as spawnKey } from './project.js';
@@ -188,6 +188,7 @@ async function updateNavgrid() {
 function bridgeText() {
   if (store.conn !== 'connected') return 'Not connected to a robot.';
   if (store.fakeRobot) return `Practice robot: ${store.bridgeStatus || 'ready'}`;
+  if (!store.bridgeSeen && inSim()) return `Crucible: ${store.simStatus}. Drive there needs BaltaTraceBridge in the robot code (README: Start position).`;
   if (!store.bridgeSeen) return "⚠️ The robot code has no BaltaTraceBridge, so it can't reset or drive to the start. See README: Start position.";
   return `Robot: ${store.bridgeStatus}`;
 }
