@@ -263,7 +263,7 @@ export function headingAt(path) {
     let i = 0; while (i < rots.length - 2 && pos > rots[i + 1].pos) i++;
     const a = rots[i], b = rots[i + 1], t = b.pos > a.pos ? Math.min(1, Math.max(0, (pos - a.pos) / (b.pos - a.pos))) : 1;
     let d = ((b.deg - a.deg) % 360 + 540) % 360 - 180; // the short way round, like PathPlannerLib
-    return a.deg + d * t;
+    return a.deg + d * (1 - Math.cos(t * Math.PI)) / 2; // eases in and out, like PathPlannerLib's cosineInterpolate
   };
   return heading;
 }

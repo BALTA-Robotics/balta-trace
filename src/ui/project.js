@@ -9,7 +9,8 @@ import { SPAWN_MODES } from '../core/spawn.js';
 import { CHANGEABLE_BUTTONS } from '../core/rewrite.js';
 import { showOverlay, hideOverlay } from './overlay.js';
 import { canvasToField } from '../core/geometry.js';
-import { startPose, sendSpawn, robotDims } from './robot.js';
+import { startPose, sendSpawn, robotDims, driveInfo, driving } from './robot.js';
+import { ppMismatch } from '../core/drivemodel.js';
 import { checkSize } from '../core/robotsize.js';
 import { TRENCH_CLEARANCE_CM } from '../core/zones.js';
 import { commandToEventName } from '../core/names.js';
@@ -144,6 +145,7 @@ export function render(el) {
     <div class="section"><h3>GitHub</h3><div id="gitbox"></div></div>
     <div class="section"><h3>Robot</h3><div id="robotSize"></div></div>
     <div class="section"><h3>Drive sticks (swerve)</h3><div class="sub">${esc(describeSticks(pr.sticks, padName))}</div></div>
+    <div class="section"><h3>Driving</h3><div id="driving"></div></div>
     <div class="section"><h3>Practice robot</h3><p class="sub">No robot? Start a fake swerve robot on this computer and drive it with your controller.</p><div id="practice"></div><div id="spawn"></div></div>
     ${message ? `<div class="msg">${esc(message)}</div>` : ''}
     <div class="section"><h3>From robot code</h3><div id="tbl"></div></div>
@@ -159,6 +161,7 @@ export function render(el) {
   renderCheckup(el.querySelector('#checkup'));
   renderGit(el.querySelector('#gitbox'));
   renderRobotSize(el.querySelector('#robotSize'));
+  renderDriving(el.querySelector('#driving'));
   renderPractice(el.querySelector('#practice'));
   renderSpawn(el.querySelector('#spawn'));
   renderEvents(el.querySelector('#tbl'), el.querySelector('#custom'));
@@ -188,6 +191,32 @@ async function renderPractice(host) {
     }
     status('Practice robot stopped — connecting to the real robot (team number)');
     renderSide();
+  });
+}
+
+// ---- how the robot drives (Project → Driving): read from the code, used by the practice robot and the time estimates ----
+function renderDriving(host) {
+  const pr = store.proj, i = driveInfo(), m = driving(), has = (k) => i.found.includes(k);
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const row = (name, value, ok) => `<div class="kv"><span>${name}</span><b>${esc(value)}${ok ? '' : ' <span>(usual value, not in the code)</span>'}</b></div>`;
+  const g = (x) => `P ${x.kP} · I ${x.kI} · D ${x.kD}`;
+  const bad = ppMismatch(i, store.robot && store.robot.ppSettings);
+  host.innerHTML = `
+    ${row('Top speed', `${r2(m.maxSpeed)} m/s`, has('maxSpeed'))}
+    ${row('Turning', `${r2(m.maxRot)} rad/s`, has('maxRot'))}
+    ${has('driveGains') ? row('Drive PID', g(i.driveGains), true) : ''}
+    ${has('steerGains') ? row('Steer PID', g(i.steerGains), true) : ''}
+    ${row('Path PID, move', g(m.movePid), has('pathPid'))}
+    ${row('Path PID, turn', g(m.turnPid), has('pathPid'))}
+    ${row('Current limit', `${m.slipAmps} A`, has('slipAmps'))}
+    ${has('driveGains') && !m.closedLoop ? '<p class="sub">Your code drives with <code>OpenLoopVoltage</code>, so the drive PID is not used while driving with the sticks.</p>' : ''}
+    <div class="sizegrid" style="margin-top:8px"><label for="drReal">Real top speed</label><input class="input" id="drReal" type="number" step="0.1" min="0.3" max="12" value="${pr.realSpeed ? esc(pr.realSpeed) : ''}" placeholder="${r2(m.freeSpeed * (12 - m.friction) / 12)}"><span>m/s</span></div>
+    <p class="sub">The speed in the code is a calculated one. If the real robot is slower, drive it straight at full stick, read the speed, and type it here. Empty = from the code.</p>
+    ${bad.length ? `<div class="zw warn"><span>!</span><div><b>PathPlanner has other numbers than your code</b>${bad.map((b) => `<div>${esc(b.name)}: PathPlanner ${esc(b.pp)}, code ${esc(b.code)}</div>`).join('')}<div class="sub">The real robot plans its autos with PathPlanner's numbers. Check which are right and change them in PathPlanner → Settings → Robot Config (or in TunerConstants).</div></div></div>` : ''}`;
+  host.querySelector('#drReal').addEventListener('change', (e) => {
+    const raw = e.target.value.trim(), v = +raw;
+    if (raw && !(v >= 0.3 && v <= 12)) { status('Top speed must be between 0.3 and 12 m/s', true); e.target.value = pr.realSpeed || ''; return; }
+    pr.realSpeed = raw ? v : null; saveProj(); status(raw ? `Practice robot tops out at ${v} m/s` : 'Top speed from the code'); renderSide();
   });
 }
 

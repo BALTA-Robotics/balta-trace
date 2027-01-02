@@ -11,6 +11,7 @@ import { onTopicChange } from './settings.js';
 import { teamToAddress } from '../core/address.js';
 import { NT4Client, PoseWatcher, pickPoseTopic } from '../core/nt4.js';
 import { driveCommand } from '../core/sticks.js';
+import { parseDrive, driveModel } from '../core/drivemodel.js';
 import { padStyleFromId } from '../core/keys.js';
 
 let client = null, watcher = null, retry = null;
@@ -160,8 +161,16 @@ export function clearance() {
 export function obstacles() { return fieldObstacles(currentField(), { robotHeightCm: store.proj && store.proj.robotHeightCm }); }
 function world() {
   const f = currentField();
-  return { field: { id: f.id, w: f.w, h: f.h }, robotHeightCm: (store.proj && store.proj.robotHeightCm) || null, robotHalf: robotHalf(), red: alliance() === 'red', side: half() };
+  return { field: { id: f.id, w: f.w, h: f.h }, robotHeightCm: (store.proj && store.proj.robotHeightCm) || null, robotHalf: robotHalf(), red: alliance() === 'red', side: half(), drive: { info: driveInfo(), realSpeed: (store.proj && store.proj.realSpeed) || null } };
 }
+// How the robot drives: read from its code, with the measured top speed from Project → Driving when there is one.
+let driveCache = { robot: null, info: null };
+export function driveInfo() {
+  const r = store.robot;
+  if (driveCache.robot !== r) driveCache = { robot: r, info: parseDrive(r ? { tuner: r.tunerSrc, setup: r.containerSrc, drivetrain: r.drivetrainSrc, pp: r.ppSettings } : {}) };
+  return driveCache.info;
+}
+export const driving = () => driveModel(driveInfo(), store.proj && store.proj.realSpeed);
 let sentWorld = '';
 
 export function sendSpawn() {
@@ -186,7 +195,8 @@ function driveFake(pads) {
   lastDrive = now;
   const axes = [];
   for (const p of pads) axes[p.index] = [...p.axes];
-  const c = driveCommand(axes, store.proj.sticks, { maxSpeed: 4, maxRot: 3.5 });
+  const m = driving();
+  const c = driveCommand(axes, store.proj.sticks, { maxSpeed: m.maxSpeed, maxRot: m.maxRot, deadband: m.deadband });
   store.driveCmd = c;
   if (c.vx || c.vy || c.omega || store.wasDriving) client.sendText('bt-drive', c);
   store.wasDriving = !!(c.vx || c.vy || c.omega);

@@ -177,11 +177,18 @@ ipcMain.handle('scanRobot', (_e, dir) => {
   // another robot project copy inside this one (e.g. OffSeasonCode/OffSeasonCode)
   try { f.nestedCopy = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(dir, e.name, 'build.gradle'))).map((e) => path.join(dir, e.name))[0] || null; } catch { f.nestedCopy = null; }
   const pkgOf = (p) => (p ? (readOr(p).match(/^\s*package\s+([\w.]+)\s*;/m) || [])[1] : null);
-  const tunerPath = find('TunerConstants.java');
+  // generated twice in some projects: take the one the robot's setup imports
+  const tuners = [];
+  const findAll = (d, depth = 0) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory() && depth < 8 && !SKIP_DIRS.has(e.name)) findAll(p, depth + 1); else if (e.isFile() && e.name === 'TunerConstants.java') tuners.push(p); } };
+  findAll(javaRoot);
+  const wantPkg = (f.containerSrc.match(/^\s*import\s+([\w.]+)\.TunerConstants\s*;/m) || [])[1];
+  const tunerPath = tuners.find((p) => pkgOf(p) === wantPkg) || tuners[0] || null;
+  f.tunerSrc = tunerPath ? readOr(tunerPath) : '';
   f.hasTuner = !!tunerPath;
   f.tunerPkg = pkgOf(tunerPath);
   const dt = find('CommandSwerveDrivetrain.java');
   f.drivetrainPkg = pkgOf(dt);
+  f.drivetrainSrc = dt ? readOr(dt) : '';
   f.hasDrivetrain = !!dt;
   f.autoBuilderConfigured = /AutoBuilder\s*\.\s*configure/.test((dt ? readOr(dt) : '') + f.containerSrc);
   let deps = [];

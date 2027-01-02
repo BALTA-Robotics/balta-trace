@@ -180,6 +180,20 @@ The robot on the field is drawn at this size (length along its front), so you ca
 
 **Project → Robot**: the robot's **width** and **length** with bumpers, and its **height** at the tallest point (cm). Empty boxes use the size in PathPlanner's `deploy/pathplanner/settings.json`, else 90 × 90 cm. The walls, **Drive there** routes, path checks and `navgrid.json` use the longer side, and the height decides whether the robot fits under the TRENCH (56.5 cm) and the TOWER supports (72 cm). **Save size to PathPlanner settings.json** writes the width and length there too (only those two values; it asks first).
 
+## Driving like the real robot
+
+The practice robot drives with the numbers in your robot code (**Project → Driving** shows them): top speed, turning speed and deadband from the
+drive request in `Robot.java` / `RobotContainer.java`; drive and steer PID, gearing, wheel size, slip current and module positions from `TunerConstants.java`;
+the path PIDs from `AutoBuilder.configure(...)`; mass, MOI and wheel grip from PathPlanner's `settings.json`. Anything it can't find gets a usual value, and says so.
+
+- It speeds up and brakes as hard as the motors, the current limit and the tires allow, and it gets slower when it drives and spins at once.
+- **Autos** follow the path's speed and acceleration limits, slow zones and corners, with your path PIDs correcting the error. The **estimated time** in the Test tab is calculated the same way.
+- With `DriveRequestType.OpenLoopVoltage` the drive PID isn't used for driving, on the real robot either.
+- **Real top speed:** the speed in the code is calculated, not measured. Type the measured one if the robot is slower.
+- A warning shows when PathPlanner's robot config and `TunerConstants` disagree (top speed, gearing, wheel radius).
+
+It is a simplified model: no battery sag, no wheel wear, and slow modes that only switch on while the robot runs (like shooting on the move) are not included.
+
 ## Trench & bump (2026 REBUILT)
 
 On the 2026 fields the Record and Edit tabs draw the **TRENCH** (purple) and **BUMP** (amber) areas, and **Edit → Trench & bump** checks the path:

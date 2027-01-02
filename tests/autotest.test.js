@@ -101,6 +101,8 @@ describe('practice robot run steps', () => {
 import { encode, decodeMulti } from '@msgpack/msgpack';
 import { NT4Client } from '../src/core/nt4.js';
 import { startFakeRobot } from '../src/fake/server.mjs';
+// the practice robot speeds up and slows down, so wait for the end instead of a fixed time
+const done = async (status) => { for (let i = 0; i < 80 && (!status.length || !['done', 'stopped', 'error', 'refused'].includes(status.at(-1).kind)); i++) await new Promise((r) => setTimeout(r, 50)); };
 describe('practice robot runs an uploaded auto', () => {
   it('refuses away from the start, runs from it, fires events, stops on request', async () => {
     const srv = await startFakeRobot({ port: 5895 });
@@ -127,10 +129,10 @@ describe('practice robot runs an uploaded auto', () => {
       await sleep(60);
       c.setValue(AUTO.request, `3 run:A:${up.id}`); await sleep(100);
       expect(status.at(-1)).toMatchObject({ kind: 'running', auto: 'A' });
-      await sleep(1500);
+      await done(status);
       expect(status.at(-1)).toMatchObject({ kind: 'done', auto: 'A' });
       expect(evs).toEqual(['Intake', 'Shoot']);
-      expect(poses.at(-1)[0]).toBeCloseTo(2, 1); expect(poses.at(-1)[1]).toBeCloseTo(2, 1); expect(Math.abs(((poses.at(-1)[2] - 180) % 360 + 540) % 360 - 180)).toBeLessThan(0.5); // 180° and -180° are the same heading
+      expect(poses.at(-1)[0]).toBeCloseTo(2, 1); expect(poses.at(-1)[1]).toBeCloseTo(2, 1); expect(Math.abs(((poses.at(-1)[2] - 180) % 360 + 540) % 360 - 180)).toBeLessThan(6); // a half turn within 1 m: the path PID is still a little behind, like on a real robot
       // run again and stop halfway
       c.sendText('bt-spawn', { x: 1, y: 1, heading: Math.PI / 2, field: { id: 'plain', w: 16.54, h: 8.07 }, robotHalf: 0.45 });
       await sleep(60);
@@ -160,7 +162,7 @@ describe('practice robot on red', () => {
       c.setValue(AUTO.upload, JSON.stringify(up)); await sleep(100);
       c.sendText('bt-spawn', { x: 15.54, y: 7.07, heading: Math.PI * 3 / 2, field: F, robotHalf: 0.45, red: true });
       await sleep(60);
-      c.setValue(AUTO.request, `1 run:R:${up.id}`); await sleep(1000);
+      c.setValue(AUTO.request, `1 run:R:${up.id}`); await done(status);
       expect(status.at(-1)).toMatchObject({ kind: 'done' });
       expect(poses.at(-1)[0]).toBeCloseTo(14.54, 1); expect(poses.at(-1)[1]).toBeCloseTo(7.07, 1);
       c.close();

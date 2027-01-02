@@ -5,7 +5,7 @@ import { autoLimit, limitInput, wireLimit } from './autolimit.js';
 import { flipPose } from '../core/bridge.js';
 import { saveProj } from './projects.js';
 import { drawTrail, drawRoute, drawMarkers, drawSpawn } from './field.js';
-import { onAuto, sendAuto, robotLink, bridgeRequest, alliance, latestPose, clearance } from './robot.js';
+import { onAuto, sendAuto, robotLink, bridgeRequest, alliance, latestPose, clearance, driving } from './robot.js';
 import { AUTO, autoPaths, expectedEvents, plannedPoints, autoStartPose, autoEndPose, flipStart, buildUpload, runMetrics, estimateAutoSeconds } from '../core/autotest.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -241,7 +241,7 @@ export function render(el) {
         <div class="sub">Paths: ${esc(autoPaths(loaded.auto).join(' → '))}</div>
         <div class="sub">Events: ${exp.length ? esc(exp.join(', ')) : 'none'}</div>
         ${wallHits().map((h) => `<div class="zw error"><span>⛔</span><div>${esc(h.name)} ${hitText(h)}. <div><button class="btn" data-openpath="${esc(h.name)}">Open in Edit to fix</button></div></div></div>`).join('')}
-        ${(() => { const est = estimateAutoSeconds(loaded.auto, loaded.paths), L = autoLimit(); return `<div class="sub">Estimated time: <b class="${est > L ? 'bad' : est > L - 2 ? 'warn' : 'ok'}">about ${est.toFixed(1)} s</b> of ${L} s${est > L ? ' — too long, the robot is stopped when time is up' : ''}</div>`; })()}
+        ${(() => { const est = estimateAutoSeconds(loaded.auto, loaded.paths, driving()), L = autoLimit(); return `<div class="sub">Estimated time: <b class="${est > L ? 'bad' : est > L - 2 ? 'warn' : 'ok'}">about ${est.toFixed(1)} s</b> of ${L} s${est > L ? ' — too long, the robot is stopped when time is up' : ''}</div>`; })()}
         <div class="sub">Alliance: <span class="tag ally ${alliance()}">${alliance() === 'red' ? 'RED' : 'BLUE'}</span></div>`}
       <div class="row" style="margin-top:8px">
         <button class="btn primary" id="tRun" ${busy || !loaded || loaded.error ? 'disabled' : ''}>${run && run.phase === 'sending' ? 'Sending…' : run && run.phase === 'running' ? 'Running…' : '▶ Send &amp; Run'}</button>

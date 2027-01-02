@@ -8,6 +8,7 @@ import { encode, decodeMulti } from '@msgpack/msgpack';
 import { stepPose } from '../core/sticks.js';
 import { fieldObstacles, moveWithCollisions, buildGrid, findRoute } from '../core/obstacles.js';
 import { centerLine } from '../core/half.js';
+import { driveModel, stepDrive, restState, pathTimes } from '../core/drivemodel.js';
 import { AUTO, autoPaths, autoStartPose, runSteps } from '../core/autotest.js';
 
 export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
@@ -24,6 +25,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
     const t0 = Date.now();
     let manual = false, cmd = { vx: 0, vy: 0, omega: 0 }, lastCmd = 0;
     let pose = { x: 3, y: 4.03, heading: 0 }, field;
+    let model = driveModel(), motion = restState(), lastTick = Date.now();
     let target = null, lastReq = '', goto = null, status = 'ready', statusSeq = 0;
     const setStatus = (s) => { status = s; statusSeq++; };
     // field walls, HUB, TRENCH sides and TOWER (from Balta Trace's 'bt-world' / 'bt-spawn')
@@ -35,6 +37,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
       world.r = num(p.robotHalf) && p.robotHalf > 0.1 && p.robotHalf < 1 ? p.robotHalf : 0.45;
       world.obs = [...fieldObstacles({ id: String(p.field.id || ''), ...field }, { robotHeightCm: p.robotHeightCm }), ...centerLine(field, p.side)];
       world.grid = null;
+      if (p.drive && typeof p.drive === 'object') model = driveModel(p.drive.info, p.drive.realSpeed);
       world.red = !!p.red; // autos run flipped, like PathPlannerLib on the red alliance
     }
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -43,7 +46,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
       const action = String(req).trim().split(/\s+/)[1] || '';
       if (action === 'cancel') { goto = null; setStatus('stopped'); return; }
       if (!target) { setStatus('refused: no target'); return; }
-      if (action === 'reset') { goto = null; pose = { ...target }; manual = true; cmd = { vx: 0, vy: 0, omega: 0 }; setStatus(`pose reset to ${target.x.toFixed(2)}, ${target.y.toFixed(2)}`); }
+      if (action === 'reset') { goto = null; motion = restState(); pose = { ...target }; manual = true; cmd = { vx: 0, vy: 0, omega: 0 }; setStatus(`pose reset to ${target.x.toFixed(2)}, ${target.y.toFixed(2)}`); }
       else if (action === 'goto') {
         const f = field || { w: 16.54, h: 8.07 };
         world.grid ||= buildGrid(f, world.obs, { r: world.r });
@@ -93,49 +96,55 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
       if (away > AUTO.startTolM || turn > AUTO.startTolDeg) { setAuto(`refused:not at start (${away.toFixed(1)} m, ${Math.round(turn)} deg away)`); return; }
       goto = null; manual = true; cmd = { vx: 0, vy: 0, omega: 0 };
       pose = { x: start.x, y: start.y, heading: start.rotDeg * Math.PI / 180 }; // PathPlanner resets odometry to the start
-      run = { name, steps, si: 0, pi: 0, t0: Date.now(), stuck: 0, limitS };
+      motion = restState();
+      run = { name, steps, si: 0, pi: 0, t: 0, t0: Date.now(), stuck: 0, limitS };
       setAuto(`running:${name}`);
     }
-    function stepRun(c, f) {
+    // One tick of the real thing: the wheels try to reach `want`, the walls stop the robot.
+    function move(want, dt, f) {
+      motion = stepDrive(motion, pose.heading, want, dt, model);
+      const next = stepPose(pose, motion, dt, { ...f, margin: 0 });
+      const moved = moveWithCollisions(pose, next, world.obs, world.r, f);
+      const hit = Math.hypot(moved.x - next.x, moved.y - next.y) > 1e-4 || Math.abs(moved.heading - next.heading) > 1e-4;
+      if (hit) motion = { ...motion, vx: (moved.x - pose.x) / dt, vy: (moved.y - pose.y) / dt, omega: (moved.heading - pose.heading) / dt };
+      pose = moved;
+      return hit;
+    }
+    function stepRun(c, f, dt) {
       if (c.vx || c.vy || c.omega) { run = null; setAuto('stopped:driver took over'); return; }
       if (run.limitS && (Date.now() - run.t0) / 1000 >= run.limitS) { setAuto(`stopped:time limit (${run.limitS} s)`); run = null; return; }
       while (run && run.si < run.steps.length && run.steps[run.si].event) { run.si++; run.pi = 0; } // named commands: not reported (like the real robot)
       if (run.si >= run.steps.length) { const s = (Date.now() - run.t0) / 1000; setAuto(`done:${run.name}:${s.toFixed(2)}`); run = null; return; }
       const st = run.steps[run.si];
-      if (run.pi === 0) for (const e of st.events) if (e.at === 0) fireEvent(e.name);
-      let budget = st.maxV * 0.02, p = { ...pose };
-      while (budget > 0 && run.pi < st.points.length - 1) {
-        const tgt = st.points[run.pi + 1], d = Math.hypot(tgt.x - p.x, tgt.y - p.y);
-        if (d <= budget) { p.x = tgt.x; p.y = tgt.y; budget -= d; run.pi++; for (const e of st.events) if (e.at === run.pi) fireEvent(e.name); }
-        else { p.x += (tgt.x - p.x) / d * budget; p.y += (tgt.y - p.y) / d * budget; budget = 0; }
-      }
-      if (st.headings) { // follow the rotation targets like PathPlannerLib, between the two nearest points
-        const a = st.headings[run.pi] * Math.PI / 180, b = st.headings[Math.min(run.pi + 1, st.points.length - 1)] * Math.PI / 180;
-        const seg = run.pi < st.points.length - 1 ? Math.hypot(st.points[run.pi + 1].x - st.points[run.pi].x, st.points[run.pi + 1].y - st.points[run.pi].y) : 0;
-        const t = seg ? Math.min(1, Math.hypot(p.x - st.points[run.pi].x, p.y - st.points[run.pi].y) / seg) : 0;
-        p.heading = a + wrap(b - a) * t;
-      } else {
-        const frac = run.pi / Math.max(1, st.points.length - 1), sd = st.startDeg * Math.PI / 180;
-        p.heading = sd + wrap(st.endDeg * Math.PI / 180 - sd) * frac;
-      }
-      const moved = moveWithCollisions(pose, p, world.obs, world.r, f);
-      run.stuck = Math.hypot(moved.x - p.x, moved.y - p.y) > 1e-3 ? run.stuck + 1 : 0;
-      pose = moved;
+      // where the path wants the robot now, plus the code's path PID on what it is off, like PathPlannerLib
+      if (!st.times) { st.times = pathTimes(st.points, { headings: st.headings, limits: st.limits, v0: st.v0, v1: st.v1, grip: model.grip, top: model.freeSpeed }); run.pi = -1; run.t = 0; }
+      run.t += dt;
+      const T = st.times, last = T.length - 1;
+      while (run.pi < last && (run.pi < 0 || T[run.pi + 1] <= run.t)) { run.pi++; for (const e of st.events) if (Math.min(e.at, last) === run.pi) fireEvent(e.name); }
+      const i = Math.min(Math.max(run.pi, 0), last - 1), span = Math.max(1e-6, T[i + 1] - T[i]), u = Math.min(1, (run.t - T[i]) / span), P = st.points, rad = Math.PI / 180;
+      const dh = wrap((st.headings[i + 1] - st.headings[i]) * rad), over = run.t >= T[last];
+      const want = { x: P[i].x + (P[i + 1].x - P[i].x) * u, y: P[i].y + (P[i + 1].y - P[i].y) * u, h: st.headings[i] * rad + dh * u };
+      const ff = over ? { vx: 0, vy: 0, omega: 0 } : { vx: (P[i + 1].x - P[i].x) / span, vy: (P[i + 1].y - P[i].y) / span, omega: dh / span };
+      const hit = move({ vx: ff.vx + model.movePid.kP * (want.x - pose.x), vy: ff.vy + model.movePid.kP * (want.y - pose.y), omega: ff.omega + model.turnPid.kP * wrap(want.h - pose.heading) }, dt, f);
+      run.stuck = hit ? run.stuck + 1 : 0;
       if (run.stuck > 25) { run = null; setAuto('stopped:hit a wall'); return; }
-      if (run.pi >= st.points.length - 1) { run.si++; run.pi = 0; }
+      if (over) { run.si++; run.pi = 0; }
     }
 
     const sim = setInterval(() => {
+      const now = Date.now(), dt = Math.min(0.06, Math.max(0.001, (now - lastTick) / 1000)); lastTick = now;
       if (!manual) { pose = auto((Date.now() - t0) / 1000); return; }
       const c = Date.now() - lastCmd > 300 ? { vx: 0, vy: 0, omega: 0 } : cmd; // stop if the app stops sending
       if (goto && (c.vx || c.vy || c.omega)) { goto = null; setStatus('stopped'); } // the driver took over
       const f = field || { w: 16.54, h: 8.07 };
-      if (run) { stepRun(c, f); return; }
+      if (run) { stepRun(c, f, dt); return; }
       if (goto) {
         // follow the planned route point by point, turning toward the target heading on the way
         const wp = goto.route[goto.i], dx = wp.x - pose.x, dy = wp.y - pose.y, d = Math.hypot(dx, dy);
-        const dh = wrap(goto.heading - pose.heading), v = Math.min(2, d / 0.02), w = Math.max(-4, Math.min(4, dh / 0.02));
-        const next = { x: pose.x + (d ? dx / d * v * 0.02 : 0), y: pose.y + (d ? dy / d * v * 0.02 : 0), heading: pose.heading + w * 0.02 };
+        const dh = wrap(goto.heading - pose.heading), left = goto.route.slice(goto.i).reduce(([s, a], b) => [s + Math.hypot(b.x - a.x, b.y - a.y), b], [0, pose])[0];
+        goto.v = Math.min(2, (goto.v || 0) + 2 * dt, Math.sqrt(4 * left) + 0.02); // 2 m/s and 2 m/s², like BaltaTraceBridge
+        const v = Math.min(goto.v, d / dt), w = Math.max(-4, Math.min(4, dh / dt));
+        const next = { x: pose.x + (d ? dx / d * v * dt : 0), y: pose.y + (d ? dy / d * v * dt : 0), heading: pose.heading + w * dt };
         const moved = moveWithCollisions(pose, next, world.obs, world.r, f);
         const still = Math.hypot(moved.x - pose.x, moved.y - pose.y) < 1e-4 && Math.abs(wrap(moved.heading - pose.heading)) < 1e-4;
         goto.stuck = (d > 0.01 || Math.abs(dh) > 0.01) && still ? goto.stuck + 1 : 0;
@@ -145,7 +154,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
         else if (d < 0.01 && Math.abs(dh) < 0.01) { pose = { x: wp.x, y: wp.y, heading: goto.heading }; goto = null; setStatus('arrived'); }
         return;
       }
-      pose = moveWithCollisions(pose, stepPose(pose, c, 0.02, { ...f, margin: world.r }), world.obs, world.r, f);
+      move(c, dt, f);
     }, 20);
     
     wss.on('connection', (ws) => {
@@ -171,7 +180,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
             const p = m.params || {}, num = (v) => typeof v === 'number' && Number.isFinite(v);
             if (num(p.x) && num(p.y)) {
               pose = { x: p.x, y: p.y, heading: num(p.heading) ? p.heading : 0 };
-              setWorld(p); goto = null;
+              setWorld(p); goto = null; motion = restState();
               manual = true; cmd = { vx: 0, vy: 0, omega: 0 };
               log(`spawned at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`);
             }

@@ -82,7 +82,7 @@ describe('fake robot answers the Balta Trace bridge topics like the robot code',
       expect(poses.at(-1)[0]).toBeCloseTo(2, 6); expect(poses.at(-1)[1]).toBeCloseTo(3, 6); expect(poses.at(-1)[2]).toBeCloseTo(90, 6);
       expect(statuses.at(-1)).toMatch(/reset/);
       c.setValue(BRIDGE.target, [3, 3, 0]); c.setValue(BRIDGE.request, requestText(2, 'goto'));
-      await sleep(1200);
+      await sleep(1900); // 1 m at 2 m/s²
       expect(poses.at(-1)[0]).toBeCloseTo(3, 1); expect(poses.at(-1)[2]).toBeCloseTo(0, 0);
       expect(statuses.at(-1)).toBe('arrived');
       c.close();

@@ -1,4 +1,5 @@
 // Auto test bench: read PathPlanner .auto files, pack them for the robot, and measure a run.
+import { pathTimes } from './drivemodel.js';
 import { pointOnPath } from './bezier.js';
 import { headingAt } from './pathfit.js';
 
@@ -121,9 +122,9 @@ export function runSteps(auto, paths, per = 20) {
     const p = paths[n]; if (!p || !Array.isArray(p.waypoints) || p.waypoints.length < 2) return;
     const points = plannedPoints([n], paths, per);
     const events = ((p.eventMarkers) || []).filter((m) => m && m.name).map((m) => ({ at: Math.round(Math.max(0, +m.waypointRelativePos || 0) * per), name: String(m.name) }));
-    const maxV = Math.min(3, +((p.globalConstraints && p.globalConstraints.maxVelocity) || 2)) || 2;
+    const maxV = +((p.globalConstraints && p.globalConstraints.maxVelocity) || 3) || 3;
     const h = headingAt(p), headings = points.map((_, k) => h(k / per));
-    steps.push({ points, events, maxV, headings, startDeg: +((p.idealStartingState && p.idealStartingState.rotation) || 0), endDeg: +((p.goalEndState && p.goalEndState.rotation) || 0) });
+    steps.push({ points, events, maxV, headings, limits: pathLimits(p, points.length, per), v0: +((p.idealStartingState && p.idealStartingState.velocity) || 0), v1: +((p.goalEndState && p.goalEndState.velocity) || 0), startDeg: +((p.idealStartingState && p.idealStartingState.rotation) || 0), endDeg: +((p.goalEndState && p.goalEndState.rotation) || 0) });
   };
   const visit = (c) => {
     if (!c || typeof c !== 'object') return;
@@ -138,18 +139,23 @@ export function runSteps(auto, paths, per = 20) {
   return steps;
 }
 
-// Rough time of one path: length over a trapezoid speed profile (start and end at rest).
-export function estimatePathSeconds(path, per = 20) {
+// Speed (m/s), acceleration (m/s²) and turning (rad/s) limits at every point of a path, with its constraint zones.
+function pathLimits(p, n, per) {
+  const of = (c) => (c && c.unlimited ? { v: 99, a: 99, w: 99 } : { v: +(c && c.maxVelocity) || 3, a: +(c && c.maxAcceleration) || 3, w: (+(c && c.maxAngularVelocity) || 540) * Math.PI / 180 });
+  const g = of(p.globalConstraints), zones = (p.constraintZones || []).filter((z) => z && z.constraints);
+  return Array.from({ length: n }, (_, k) => { const z = zones.find((q) => k / per >= +q.minWaypointRelativePos && k / per <= +q.maxWaypointRelativePos); return z ? of(z.constraints) : g; });
+}
+// Time of one path with its limits, zones, corners and turns, the way PathPlannerLib plans it.
+export function estimatePathSeconds(path, model = null, per = 20) {
   const pts = plannedPoints(['p'], { p: path }, per);
-  let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-  const g = path.globalConstraints || {}, v = +g.maxVelocity || 3, a = +g.maxAcceleration || 3;
-  return L > (v * v) / a ? L / v + v / a : 2 * Math.sqrt(L / a);
+  const h = headingAt(path);
+  return pathTimes(pts, { headings: pts.map((_, k) => h(k / per)), limits: pathLimits(path, pts.length, per), v0: +((path.idealStartingState && path.idealStartingState.velocity) || 0), v1: +((path.goalEndState && path.goalEndState.velocity) || 0), ...(model ? { grip: model.grip, top: model.freeSpeed } : {}) }).at(-1);
 }
 // Rough time of an auto: its paths and waits one after another (parallel groups count their longest part).
-export function estimateAutoSeconds(auto, paths) {
+export function estimateAutoSeconds(auto, paths, model = null) {
   const t = (c) => {
     if (!c || typeof c !== 'object') return 0;
-    if (c.type === 'path') { const p = paths[c.data && c.data.pathName]; return p && Array.isArray(p.waypoints) && p.waypoints.length > 1 ? estimatePathSeconds(p) : 0; }
+    if (c.type === 'path') { const p = paths[c.data && c.data.pathName]; return p && Array.isArray(p.waypoints) && p.waypoints.length > 1 ? estimatePathSeconds(p, model) : 0; }
     if (c.type === 'wait') return Math.max(0, +(c.data && c.data.waitTime) || 0);
     const kids = (c.data && Array.isArray(c.data.commands)) ? c.data.commands.map(t) : [];
     if (!kids.length) return 0;
