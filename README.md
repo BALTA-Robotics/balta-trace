@@ -278,6 +278,10 @@ chmod +x Balta-Trace-*.AppImage
 If it closes straight away with a "SUID sandbox" error (Ubuntu 24.04 and newer), start it with `--no-sandbox`.
 AppImages need FUSE; on Ubuntu install it with `sudo apt install libfuse2t64` (`libfuse2` on 22.04).
 
+### Start options
+
+`--project=<name>` opens that Balta Trace project and `--address=<robot address>` connects there, for example `localhost` for a simulator. The address is used for that run only and is not saved. The Balta desktop app uses both to open Balta Trace together with Crucible.
+
 ## Development
 
 ```powershell

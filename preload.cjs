@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('balta', {
   pickProject: () => ipcRenderer.invoke('pickProject'),
+  startArgs: () => ipcRenderer.invoke('startArgs'),
   findFile: (dir, name) => ipcRenderer.invoke('findFile', dir, name),
   readText: (p) => ipcRenderer.invoke('readText', p),
   exists: (p) => ipcRenderer.invoke('exists', p),
