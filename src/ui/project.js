@@ -9,7 +9,7 @@ import { SPAWN_MODES } from '../core/spawn.js';
 import { CHANGEABLE_BUTTONS } from '../core/rewrite.js';
 import { showOverlay, hideOverlay } from './overlay.js';
 import { canvasToField } from '../core/geometry.js';
-import { startPose, sendSpawn, robotDims, driveInfo, driving } from './robot.js';
+import { startPose, sendSpawn, robotDims, driveInfo, driving, robotAddress } from './robot.js';
 import { ppMismatch } from '../core/drivemodel.js';
 import { checkSize } from '../core/robotsize.js';
 import { TRENCH_CLEARANCE_CM } from '../core/zones.js';
@@ -174,7 +174,7 @@ export function renderEvents(tbl, custom) {
 
 async function renderPractice(host) {
   const running = await window.balta.fakeRobotRunning();
-  const local = (store.settings.address || '').trim().startsWith('localhost');
+  const local = robotAddress().startsWith('localhost');
   host.innerHTML = running || (local && store.fakeRobot)
     ? `<div class="row"><span>🟢 Practice robot running${store.fakeRobot ? ' — drive with your sticks' : ''}</span><span class="spacer"></span>${running ? '<button class="btn" id="stopFake">Stop</button>' : ''}</div>`
     : '<button class="btn block" id="startFake">▶ Start practice robot</button>';
@@ -189,7 +189,7 @@ async function renderPractice(host) {
       const { saveSettings } = await import('./app.js'); saveSettings();
       const { onTopicChange } = await import('./settings.js'); for (const fn of onTopicChange) fn();
     }
-    status('Practice robot stopped — connecting to the real robot (team number)');
+    status(store.launchAddress ? 'Practice robot stopped' : 'Practice robot stopped — connecting to the real robot (team number)');
     renderSide();
   });
 }
@@ -314,7 +314,8 @@ export async function startPractice() {
   const r = await window.balta.startFakeRobot();
   if (!r.ok) { status(`Could not start practice robot: ${r.error}`, true); return; }
   const want = r.port && r.port !== 5810 ? `localhost:${r.port}` : 'localhost';
-  if ((store.settings.address || '').trim() !== want) {
+  if (robotAddress() !== want) {
+    store.launchAddress = null;
     store.settings.address = want;
     const { saveSettings } = await import('./app.js'); saveSettings();
     const { onTopicChange } = await import('./settings.js'); for (const fn of onTopicChange) fn();

@@ -11,6 +11,8 @@ export class NT4Client {
   }
   onStatus(cb) { this.statusCbs.push(cb); }
   setStatus(s) { if (s === this.status) return; this.status = s; for (const cb of this.statusCbs) cb(s); }
+  // Is somebody publishing this topic right now?
+  hasTopic(name) { return this.status === 'connected' && [...this.idToName.values()].includes(name); }
   topicType(name) { return this.types.get(name); }
 
   // all: true = every value (events); otherwise the latest value every 20 ms

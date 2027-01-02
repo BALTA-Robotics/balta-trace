@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard, shell } = r
 const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
+const { parseLaunchArgs, cleanLaunchRequest, robotProjectIn, projectsFor } = require('./src/core/launch.cjs');
 
 const SKIP_DIRS = new Set(['build', '.gradle', 'bin', 'node_modules', '.git', '.vscode', 'vendordeps']);
 
@@ -20,9 +21,10 @@ function findFile(dir, name, depth = 0) {
   return null;
 }
 
+let win = null;
 function createWindow() {
   nativeTheme.themeSource = 'dark';
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 1440, height: 880, minWidth: 1000, minHeight: 640,
     backgroundColor: '#121417', title: 'Balta Trace',
     icon: path.join(__dirname, 'src/ui/assets/icon.png'),
@@ -85,7 +87,7 @@ function projName(name) {
   return n;
 }
 ipcMain.handle('projectsRoot', () => projectsRoot());
-ipcMain.handle('listProjects', () => {
+const listProjects = () => {
   const root = projectsRoot();
   let dirs = [];
   try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { return []; }
@@ -94,7 +96,8 @@ ipcMain.handle('listProjects', () => {
     try { out.push({ name: d.name, data: JSON.parse(fs.readFileSync(path.join(root, d.name, 'project.json'), 'utf8')) }); } catch { /* not a project */ }
   }
   return out;
-});
+};
+ipcMain.handle('listProjects', listProjects);
 ipcMain.handle('saveProject', (_e, name, data) => {
   const dir = path.join(projectsRoot(), projName(name));
   fs.mkdirSync(dir, { recursive: true });
@@ -343,5 +346,31 @@ ipcMain.handle('startFakeRobot', async () => {
 ipcMain.handle('stopFakeRobot', () => { if (fake) { fake.close(); fake = null; } return true; });
 ipcMain.handle('fakeRobotRunning', () => !!fake);
 
-app.whenReady().then(createWindow);
+// ---- started by another program with a robot folder and an address (src/core/launch.cjs) ----
+let launch = parseLaunchArgs(process.argv, process.cwd());
+ipcMain.handle('takeLaunch', () => {
+  const r = launch;
+  launch = null;
+  if (!r) return null;
+  if (r.project) { // named outright: it wins over the folder when it exists
+    const hit = listProjects().find((p) => p.name === r.project);
+    if (hit) return { address: r.address, projects: [hit.name] };
+    if (!r.robotDir) return { address: r.address, error: `No project called "${r.project}"` };
+  }
+  if (!r.robotDir) return { address: r.address };
+  const p = robotProjectIn(r.robotDir);
+  return p.error ? { address: r.address, error: p.error } : { address: r.address, robotDir: p.dir, projects: projectsFor(p.dir, listProjects()) };
+});
+// One window: a second start hands its folder and address to the one that is open, so two copies never write the same project.
+if (!process.env.BT_SCREENSHOT && !app.requestSingleInstanceLock({ ...launch })) app.quit();
+else {
+  app.on('second-instance', (_e, _argv, _cwd, data) => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+    const r = cleanLaunchRequest(data);
+    if (r) { launch = r; win.webContents.send('launch'); }
+  });
+  app.whenReady().then(createWindow);
+}
 app.on('window-all-closed', () => app.quit());

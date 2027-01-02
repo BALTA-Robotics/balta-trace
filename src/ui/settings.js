@@ -24,10 +24,17 @@ export function render(el) {
     input.addEventListener('change', () => {
       const val = type === 'number' ? parseFloat(input.value) : input.value.trim();
       if ((type === 'number' && !(val > 0)) || (key === 'poseTopic' && !val)) { input.value = store.settings[key]; return; }
+      if (key === 'address') store.launchAddress = null;
       store.settings[key] = val; saveSettings();
       if (key === 'poseTopic' || key === 'address') for (const fn of onTopicChange) fn();
     });
     el.appendChild(row);
+    if (key === 'address' && store.launchAddress) {
+      const note = document.createElement('p');
+      note.className = 'sub';
+      note.textContent = `Now connected to ${store.launchAddress}, as the app that started Balta Trace asked. This lasts until you close it or type an address here.`;
+      el.appendChild(note);
+    }
   }
   const help = document.createElement('div');
   help.className = 'section';
