@@ -108,7 +108,7 @@ export async function repoState(dir) {
   let ahead = 0, behind = 0;
   if (target) [ahead, behind] = ((await tryGit(root, ['rev-list', '--left-right', '--count', `HEAD...${target}`])) || '0 0').split(/\s+/).map(Number);
   const files = parseStatus(await git(root, ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '-uall', '--no-renames']));
-  const sub = path.relative(fs.realpathSync(root), fs.realpathSync(dir)).split(path.sep).join('/');
+  const sub = ((await tryGit(dir, ['rev-parse', '--show-prefix'])) || '').replace(/\/$/, ''); // from git itself: Windows can name one folder two ways (RUNNER~1)
   const last = await tryGit(root, ['log', '-1', '--format=%h%x00%an%x00%cI%x00%s']);
   const [hash, author, date, subject] = (last || '').split('\0');
   return { root, sub, branch, remote, target, onGitHub: !!target, url: url ? cleanUrl(url) : null, ahead, behind, files, last: last ? { hash, author, date, subject } : null };
@@ -133,7 +133,7 @@ export async function cloneRepo(url, dest, { branch, onProgress } = {}) {
   if (fs.existsSync(dest) && fs.readdirSync(dest).length) {
     const st = await repoState(dest);
     const same = (a, b) => cleanUrl(a).replace(/\.git$/, '').toLowerCase() === cleanUrl(b).replace(/\.git$/, '').toLowerCase();
-    if (!st || path.relative(fs.realpathSync(st.root), fs.realpathSync(dest)) !== '' || !st.url || !same(st.url, url)) throw new Error(`There is already something else in ${dest}`);
+    if (!st || st.sub || !st.url || !same(st.url, url)) throw new Error(`There is already something else in ${dest}`);
     await fetchRepo(dest);
     if (branch && st.branch !== branch) await switchBranch(dest, branch);
     return { existed: true };
