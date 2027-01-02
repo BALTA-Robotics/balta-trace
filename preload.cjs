@@ -24,8 +24,6 @@ contextBridge.exposeInMainWorld('balta', {
   writePpSize: (dir, widthCm, lengthCm, apply) => ipcRenderer.invoke('writePpSize', dir, widthCm, lengthCm, apply),
   git: (op, ...args) => ipcRenderer.invoke('git', op, ...args),
   onGitProgress: (fn) => { ipcRenderer.removeAllListeners('gitProgress'); ipcRenderer.on('gitProgress', (_e, what, pct) => fn(what, pct)); },
-  takeLaunch: () => ipcRenderer.invoke('takeLaunch'),
-  onLaunch: (fn) => ipcRenderer.on('launch', () => fn()),
   copyText: (text) => ipcRenderer.invoke('copyText', text),
   startFakeRobot: () => ipcRenderer.invoke('startFakeRobot'),
   stopFakeRobot: () => ipcRenderer.invoke('stopFakeRobot'),

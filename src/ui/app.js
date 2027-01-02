@@ -13,7 +13,6 @@ import * as checkup from './checkup.js';
 import { bootProjects, showProjectsHome, saveProj } from './projects.js';
 import { showTutorial } from './tutorial.js';
 import { endOpening } from './opening.js';
-import { takeLaunch, openLaunched } from './launch.js';
 
 const PANELS = { project: projectPanel, record: recordPanel, edit: editPanel, test: testPanel, settings: settingsPanel };
 const MODULES = [robot, ...Object.values(PANELS), checkup]; // robot first so panels see fresh pose
@@ -28,7 +27,6 @@ export const store = {
   view: null,
   settings: loadSettings(),
   project: { dir: null, bindings: [], containerPath: null },
-  launchAddress: null, // robot address given by the app that started this one; not saved
   proj: null,      // open Balta Trace project (projects.js)
   robot: null,     // scan of its robot code folder
   codeSticks: null,
@@ -183,7 +181,7 @@ for (const b of $('sidePick').children) b.addEventListener('click', () => {
 });
 $('team').addEventListener('change', () => {
   const t = parseInt($('team').value, 10);
-  if (t > 0) { store.settings.team = t; store.launchAddress = null; saveSettings(); for (const p of MODULES) if (p.onTeamChange) p.onTeamChange(); }
+  if (t > 0) { store.settings.team = t; saveSettings(); for (const p of MODULES) if (p.onTeamChange) p.onTeamChange(); }
 });
 for (const b of document.querySelectorAll('#rail button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 new ResizeObserver(resize).observe(canvas.parentElement);
@@ -195,9 +193,5 @@ showTab('project');
 requestAnimationFrame(frame);
 let tutDone = false;
 try { tutDone = !!localStorage.getItem('bt.tutorialDone'); } catch { /* ignore */ }
-window.balta.onLaunch(async () => { if (await takeLaunch() && !document.querySelector('.overlay .tut')) openLaunched(); });
-(async () => {
-  await takeLaunch();
-  if (!tutDone) showTutorial(); else if (!(await openLaunched())) bootProjects();
-})();
+if (tutDone) bootProjects(); else showTutorial();
 endOpening();

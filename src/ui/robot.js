@@ -26,14 +26,12 @@ export function latestPose() { return watcher && watcher.status === 'ok' ? swapp
 const swapped = (p) => (p && store.robotCentered ? swapOrigin(p, currentField()) : p);
 export function robotLink() { return !client || client.status !== 'connected' ? 'none' : client.fakeRobot ? 'practice' : store.bridgeSeen ? 'bridge' : 'nobridge'; }
 
-// The address in use: from the app that started this one (until it is changed here), else Settings. '' = from the team number.
-export function robotAddress() { return store.launchAddress || (store.settings.address || '').trim(); }
 // BALTA Crucible is simulating this robot: it can put it at the start, also when the robot code has no BaltaTraceBridge.
 export function inSim() { return !!client && client.hasTopic(SIM_TOPIC); }
 
 function start() {
   stop();
-  const host = robotAddress() || teamToAddress(store.settings.team);
+  const host = (store.settings.address || '').trim() || teamToAddress(store.settings.team);
   const url = `ws://${host.includes(':') ? host : `${host}:5810`}/nt/balta-trace`; // "localhost:5899" picks a port
   const c = new NT4Client(url, { WebSocketImpl: WebSocket, decodeMulti, encode });
   client = c;

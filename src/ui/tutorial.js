@@ -26,8 +26,6 @@ export function showTutorial(i = 0) {
     try { localStorage.setItem('bt.tutorialDone', '1'); } catch { /* ignore */ }
     hideOverlay();
     const { showProjectsHome, openProj } = await import('./projects.js');
-    const { openLaunched } = await import('./launch.js');
-    if (await openLaunched()) return;
     if (store.proj && store.proj.setupDone) return;
     if (store.proj) return openProj(store.proj.name);
     showProjectsHome();

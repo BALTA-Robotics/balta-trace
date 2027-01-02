@@ -164,19 +164,6 @@ Notes:
 3. **⟲ Reset pose** (Record) and **⟲ Back to start** (Test) put the *simulated robot itself* on the start, not only its pose estimate. This works without `BaltaTraceBridge`; it needs a Crucible version that has it (the Record tab then says *Crucible: ready*).
 4. Try a path on Crucible's field: with `BaltaTraceBridge` in the robot code, use **Test → ▶ Send & Run** with the robot enabled in teleop. Without it, save the path and its auto, press **Relaunch** in Crucible so the robot code finds the new auto, choose it in the auto chooser and enable autonomous.
 
-## Starting it from another app
-
-Another program can tell Balta Trace what to open:
-
-```bash
-./Balta-Trace-*.AppImage --robot-dir=/path/to/robot-code --address=localhost
-```
-
-- `--robot-dir`: the robot code folder (with `build.gradle`), or a folder that has exactly one robot project right inside it. Balta Trace opens the project that uses this folder. If there is none, the setup of a new project opens with the folder filled in.
-- `--project=<name>`: opens the Balta Trace project with this name. When it exists it wins over `--robot-dir`.
-- `--address`: the robot's address, with an optional port. It counts until Balta Trace is closed or you type another address or team number; your saved setting does not change.
-- Balta Trace runs once at a time. Starting it again brings the open window to the front, and passes it the folder and the address.
-
 ## Turning the field
 
 The **⇅** button next to the field picker shows the field vertical (blue alliance at the bottom, red at the top). **⇄** turns it back. Everything works the same way in both views.
